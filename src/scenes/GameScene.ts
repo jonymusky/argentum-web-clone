@@ -1,0 +1,2690 @@
+import Phaser from 'phaser';
+import { GAME_CONFIG } from '../config/GameConfig';
+import {
+  MapDefinition,
+  MapExit,
+  getMapDefinition,
+  findExitAtPosition,
+  NPCData,
+  EnemyData,
+  DecorationData
+} from '../config/MapDefinitions';
+import { ItemSpawn, getItemDefinition, getItemColor, ItemDefinition } from '../config/ItemDefinitions';
+import { SpellDefinition, getSpellDefinition } from '../config/SpellDefinitions';
+import { socketManager } from '../network/SocketManager';
+import { PlayerData, PlayerMovedData, ItemPickedUpData, SpellCastedData, EnemyDamageData, EnemyDeathData, MeleeAttackedData, PlayerHpUpdateData, ItemRespawnData } from '../network/types';
+import { AudioManager, initAudioManager, getAudioManager, MAP_MUSIC } from '../audio';
+
+type Direction = 'north' | 'south' | 'east' | 'west';
+
+interface WorldItem {
+  spawn: ItemSpawn;
+  sprite: Phaser.GameObjects.Container;
+  pickedUp: boolean;
+  respawnTimer?: Phaser.Time.TimerEvent;
+}
+
+interface RemotePlayer {
+  id: string;
+  name: string;
+  sprite: Phaser.GameObjects.Sprite;
+  nameText: Phaser.GameObjects.Text;
+  hpBar?: Phaser.GameObjects.Graphics;
+  targetX: number;
+  targetY: number;
+  direction: Direction;
+  mapId: number;
+  hp: number;
+  maxHp: number;
+}
+
+interface Entity {
+  sprite: Phaser.GameObjects.Sprite;
+  nameText: Phaser.GameObjects.Text;
+  name: string;
+  hp: number;
+  maxHp: number;
+  isEnemy: boolean;
+  direction: Direction;
+  hpBar?: Phaser.GameObjects.Graphics;
+  // Enemy AI properties
+  attackDamage?: number;
+  attackRange?: number;
+  aggroRange?: number;
+  speed?: number;
+  attackCooldown?: number;
+  lastAttackTime?: number;
+  originalX?: number;
+  originalY?: number;
+}
+
+interface PlayerState {
+  x: number;
+  y: number;
+  direction: Direction;
+  isMoving: boolean;
+  currentFrame: number;
+  hp: number;
+  maxHp: number;
+  mana: number;
+  maxMana: number;
+  exp: number;
+  level: number;
+  gold: number;
+}
+
+export class GameScene extends Phaser.Scene {
+  private player!: Phaser.GameObjects.Sprite;
+  private playerNameText!: Phaser.GameObjects.Text;
+  private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
+  private wasd!: {
+    W: Phaser.Input.Keyboard.Key;
+    A: Phaser.Input.Keyboard.Key;
+    S: Phaser.Input.Keyboard.Key;
+    D: Phaser.Input.Keyboard.Key;
+  };
+  private attackKey!: Phaser.Input.Keyboard.Key;
+  private spellKey!: Phaser.Input.Keyboard.Key;
+
+  private playerState: PlayerState = {
+    x: 400,
+    y: 300,
+    direction: 'south',
+    isMoving: false,
+    currentFrame: 0,
+    hp: 100,
+    maxHp: 100,
+    mana: 50,
+    maxMana: 50,
+    exp: 0,
+    level: 1,
+    gold: 0
+  };
+
+  private readonly PLAYER_SPEED = GAME_CONFIG.PLAYER.SPEED;
+  private readonly TILE_SIZE = GAME_CONFIG.TILE_SIZE;
+  private readonly MAP_WIDTH = 50;
+  private readonly MAP_HEIGHT = 38;
+
+  // Entidades (NPCs y enemigos)
+  private entities: Entity[] = [];
+  private animationTimer = 0;
+  private readonly ANIMATION_SPEED = 150; // ms entre frames
+
+  // Combate
+  private isAttacking = false;
+  private attackCooldown = 0;
+  private readonly ATTACK_COOLDOWN_TIME = 500;
+  private damageTexts: Phaser.GameObjects.Text[] = [];
+
+  // Sistema de mapas
+  private currentMapId = 1;
+  private currentMapDef!: MapDefinition;
+  private isTransitioning = false;
+  private mapObjects: Phaser.GameObjects.GameObject[] = []; // Objetos del mapa actual
+  private inputEnabled = true;
+  private enemyTimers: Phaser.Time.TimerEvent[] = []; // Timers de movimiento de enemigos
+
+  // Sistema de items
+  private worldItems: WorldItem[] = [];
+  private pickupKey!: Phaser.Input.Keyboard.Key;
+  private talkKey!: Phaser.Input.Keyboard.Key;
+
+  // Sistema de colisiones
+  private obstacles!: Phaser.Physics.Arcade.StaticGroup;
+  private enemyGroup!: Phaser.Physics.Arcade.Group;
+  private remotePlayersGroup!: Phaser.Physics.Arcade.Group;
+
+  // Sistema de hechizos
+  private selectedSpellId: number | null = null;
+  private spellCooldowns: Map<number, number> = new Map();
+
+  // Jugadores remotos (multijugador)
+  private remotePlayers: Map<string, RemotePlayer> = new Map();
+  private playerName = 'Aventurero';
+
+  // Sistema de audio
+  private audioManager: AudioManager | null = null;
+
+  constructor() {
+    super({ key: 'GameScene' });
+  }
+
+  create(): void {
+    // Cargar definición del mapa inicial
+    const mapDef = getMapDefinition(this.currentMapId);
+    if (!mapDef) {
+      console.error(`Map ${this.currentMapId} not found!`);
+      return;
+    }
+    this.currentMapDef = mapDef;
+
+    // Inicializar grupos de colisión
+    this.obstacles = this.physics.add.staticGroup();
+    this.enemyGroup = this.physics.add.group();
+    this.remotePlayersGroup = this.physics.add.group();
+
+    // Cargar el mapa
+    this.loadMap(this.currentMapId);
+
+    // Crear jugador
+    this.createPlayer();
+
+    // Configurar colisiones
+    this.setupCollisions();
+
+    // Configurar input
+    this.setupInput();
+
+    // Configurar cámara
+    this.setupCamera();
+
+    // Lanzar UIScene en paralelo
+    this.scene.launch('UIScene');
+
+    // Escuchar cambios de stats desde UIScene (pociones, etc.)
+    this.events.on('player:statsFromUI', (data: { hp: number; maxHp: number; mana: number; maxMana: number }) => {
+      this.playerState.hp = data.hp;
+      this.playerState.maxHp = data.maxHp;
+      this.playerState.mana = data.mana;
+      this.playerState.maxMana = data.maxMana;
+      // Re-emitir para sincronizar con el servidor
+      this.emitStats();
+    });
+
+    // Configurar multiplayer
+    this.setupMultiplayer();
+
+    // Inicializar sistema de audio
+    this.audioManager = initAudioManager(this);
+    // Intentar reproducir música del mapa inicial (si existe)
+    this.audioManager.playMapMusic(this.currentMapId);
+    // Iniciar sonidos ambientales del mapa
+    this.audioManager.startAmbientSound(this.currentMapId);
+
+    // Exponer test seam
+    this.setupTestSeam();
+
+    // Emitir posición y stats iniciales
+    this.events.emit('player:position', { x: this.player.x, y: this.player.y });
+    this.emitStats();
+    this.events.emit('map:changed', {
+      mapId: this.currentMapId,
+      mapName: this.currentMapDef.displayName
+    });
+
+    // Mensaje de bienvenida
+    this.time.delayedCall(500, () => {
+      this.events.emit('chat:message', {
+        text: `¡Bienvenido ${this.playerName}!`,
+        color: '#ffd700'
+      });
+      this.events.emit('chat:message', {
+        text: 'Usa WASD o flechas para moverte.',
+        color: '#00ff00'
+      });
+      this.events.emit('chat:message', {
+        text: 'G recoger, T hablar, SPACE atacar, E hechizo.',
+        color: '#00ff00'
+      });
+      this.events.emit('chat:message', {
+        text: 'ENTER para chatear.',
+        color: '#00ff00'
+      });
+    });
+  }
+
+  private setupMultiplayer(): void {
+    console.log('[Multiplayer] Setting up multiplayer...');
+
+    // Obtener nombre del jugador del registry
+    const registryName = this.registry.get('playerName');
+    if (registryName) {
+      this.playerName = registryName;
+      this.playerNameText.setText(this.playerName);
+    }
+
+    // Cargar jugadores iniciales que ya estaban conectados
+    const initialPlayers = this.registry.get('initialPlayers') as PlayerData[] | undefined;
+    console.log('[Multiplayer] Initial players from registry:', initialPlayers);
+
+    if (initialPlayers && initialPlayers.length > 0) {
+      initialPlayers.forEach(player => {
+        this.spawnRemotePlayer(player);
+      });
+    }
+
+    // Configurar eventos del socket
+    socketManager.onPlayerJoined((player: PlayerData) => {
+      console.log('[Multiplayer] Player joined event:', player);
+      this.spawnRemotePlayer(player);
+      this.events.emit('chat:message', {
+        text: `${player.name} se ha conectado`,
+        color: '#00ffff'
+      });
+    });
+
+    socketManager.onPlayerLeft((playerId: string) => {
+      this.removeRemotePlayer(playerId);
+    });
+
+    socketManager.onPlayerMoved((data: PlayerMovedData) => {
+      this.updateRemotePlayerPosition(data);
+    });
+
+    // Manejar items recogidos por otros jugadores
+    socketManager.onItemPickedUp((data: ItemPickedUpData) => {
+      // Solo procesar si estamos en el mismo mapa
+      if (data.mapId !== this.currentMapId) return;
+
+      // Buscar y eliminar el item en esa posición
+      const worldItem = this.worldItems.find(item =>
+        !item.pickedUp &&
+        item.spawn.x === data.x &&
+        item.spawn.y === data.y
+      );
+
+      if (worldItem) {
+        worldItem.pickedUp = true;
+        // Animación de recogida
+        this.tweens.add({
+          targets: worldItem.sprite,
+          y: worldItem.sprite.y - 30,
+          alpha: 0,
+          scaleX: 0.5,
+          scaleY: 0.5,
+          duration: 200,
+          ease: 'Power2',
+          onComplete: () => {
+            worldItem.sprite.destroy();
+          }
+        });
+      }
+    });
+
+    // Manejar hechizos de otros jugadores
+    socketManager.onSpellCasted((data: SpellCastedData) => {
+      if (data.mapId !== this.currentMapId) return;
+      this.renderRemoteSpell(data);
+    });
+
+    // Manejar daño a enemigos por otros jugadores
+    socketManager.onEnemyDamaged((data: EnemyDamageData) => {
+      if (data.mapId !== this.currentMapId) return;
+      this.applyRemoteEnemyDamage(data);
+    });
+
+    // Manejar muerte de enemigos por otros jugadores
+    socketManager.onEnemyDied((data: EnemyDeathData) => {
+      if (data.mapId !== this.currentMapId) return;
+      this.applyRemoteEnemyDeath(data);
+    });
+
+    // Manejar ataques melee de otros jugadores
+    socketManager.onMeleeAttacked((data: MeleeAttackedData) => {
+      if (data.mapId !== this.currentMapId) return;
+      this.renderRemoteMeleeAttack(data);
+    });
+
+    // Manejar actualización de HP de otros jugadores
+    socketManager.onPlayerHpUpdated((data: PlayerHpUpdateData) => {
+      if (data.mapId !== this.currentMapId) return;
+      this.updateRemotePlayerHp(data);
+    });
+
+    // Manejar respawn de items
+    socketManager.onItemRespawned((data: ItemRespawnData) => {
+      if (data.mapId !== this.currentMapId) return;
+      this.spawnRemoteItem(data);
+    });
+
+    // Manejar desconexión
+    socketManager.onDisconnected(() => {
+      this.events.emit('chat:message', {
+        text: 'Desconectado del servidor',
+        color: '#ff4444'
+      });
+    });
+  }
+
+  private spawnRemotePlayer(playerData: PlayerData): void {
+    console.log('[Multiplayer] Spawning remote player:', playerData);
+
+    if (this.remotePlayers.has(playerData.id)) {
+      console.log('[Multiplayer] Player already exists, skipping');
+      return;
+    }
+
+    const textureKey = this.textures.exists('player') ? 'player' : 'player-south-0';
+    const sprite = this.add.sprite(playerData.x, playerData.y, textureKey);
+    sprite.setScale(1.5);
+    sprite.setDepth(14);
+    sprite.setTint(0xaaaaff); // Tinte azulado para distinguir
+
+    // Agregar física para colisión
+    this.physics.add.existing(sprite);
+    const body = sprite.body as Phaser.Physics.Arcade.Body;
+    body.setSize(20, 35);
+    body.setImmovable(true); // Los jugadores remotos no se mueven por colisión local
+    this.remotePlayersGroup.add(sprite);
+
+    const nameText = this.add.text(playerData.x, playerData.y - 40, playerData.name, {
+      fontFamily: 'Arial',
+      fontSize: '11px',
+      color: '#00ffff',
+      stroke: '#000000',
+      strokeThickness: 2
+    });
+    nameText.setOrigin(0.5);
+    nameText.setDepth(15);
+
+    // Barra de HP del jugador remoto
+    const hpBar = this.add.graphics();
+    this.updateRemotePlayerHpBar(hpBar, playerData.x, playerData.y, 100, 100);
+    hpBar.setDepth(16);
+
+    // Determinar si el jugador está en el mismo mapa
+    const isOnSameMap = playerData.mapId === this.currentMapId;
+    sprite.setVisible(isOnSameMap);
+    nameText.setVisible(isOnSameMap);
+    hpBar.setVisible(isOnSameMap);
+
+    const remotePlayer: RemotePlayer = {
+      id: playerData.id,
+      name: playerData.name,
+      sprite,
+      nameText,
+      hpBar,
+      targetX: playerData.x,
+      targetY: playerData.y,
+      direction: playerData.direction,
+      mapId: playerData.mapId,
+      hp: 100,
+      maxHp: 100
+    };
+
+    this.remotePlayers.set(playerData.id, remotePlayer);
+  }
+
+  private removeRemotePlayer(playerId: string): void {
+    const remotePlayer = this.remotePlayers.get(playerId);
+    if (!remotePlayer) return;
+
+    this.events.emit('chat:message', {
+      text: `${remotePlayer.name} se ha desconectado`,
+      color: '#ff8800'
+    });
+
+    remotePlayer.sprite.destroy();
+    remotePlayer.nameText.destroy();
+    remotePlayer.hpBar?.destroy();
+    this.remotePlayers.delete(playerId);
+  }
+
+  private updateRemotePlayersVisibility(): void {
+    // Actualizar visibilidad de todos los jugadores remotos basado en el mapa actual
+    this.remotePlayers.forEach(rp => {
+      const isOnSameMap = rp.mapId === this.currentMapId;
+      rp.sprite.setVisible(isOnSameMap);
+      rp.nameText.setVisible(isOnSameMap);
+      rp.hpBar?.setVisible(isOnSameMap);
+    });
+  }
+
+  private updateRemotePlayerHpBar(graphics: Phaser.GameObjects.Graphics, x: number, y: number, hp: number, maxHp: number): void {
+    this.drawHpBar(graphics, x, y, hp, maxHp);
+  }
+
+  private drawHpBar(graphics: Phaser.GameObjects.Graphics, x: number, y: number, hp: number, maxHp: number): void {
+    graphics.clear();
+    const barWidth = 40;
+    const barHeight = 4;
+    const barY = y - 50;
+
+    // Fondo
+    graphics.fillStyle(0x333333, 0.8);
+    graphics.fillRect(x - barWidth / 2, barY, barWidth, barHeight);
+
+    // Vida
+    const hpPercent = hp / maxHp;
+    let hpColor: number;
+    if (hpPercent > 0.5) {
+      hpColor = 0x00ff00;
+    } else if (hpPercent > 0.25) {
+      hpColor = 0xffff00;
+    } else {
+      hpColor = 0xff0000;
+    }
+    graphics.fillStyle(hpColor, 1);
+    graphics.fillRect(x - barWidth / 2, barY, barWidth * hpPercent, barHeight);
+  }
+
+  private renderRemoteMeleeAttack(data: MeleeAttackedData): void {
+    const remotePlayer = this.remotePlayers.get(data.playerId);
+    if (!remotePlayer) return;
+
+    // Efecto visual de ataque (tinte rojo momentáneo)
+    remotePlayer.sprite.setTint(0xffaaaa);
+    this.time.delayedCall(100, () => {
+      if (remotePlayer.sprite.active) {
+        remotePlayer.sprite.setTint(0xaaaaff); // Volver al tinte azulado
+      }
+    });
+
+    // Efecto de slash en la dirección del ataque
+    const attackRange = 50;
+    let effectX = data.x;
+    let effectY = data.y;
+
+    switch (data.direction) {
+      case 'north': effectY -= attackRange; break;
+      case 'south': effectY += attackRange; break;
+      case 'east': effectX += attackRange; break;
+      case 'west': effectX -= attackRange; break;
+    }
+
+    // Crear efecto visual de ataque
+    const slash = this.add.circle(effectX, effectY, 20, 0xffffff, 0.6);
+    slash.setDepth(20);
+    this.tweens.add({
+      targets: slash,
+      scaleX: 1.5,
+      scaleY: 1.5,
+      alpha: 0,
+      duration: 150,
+      onComplete: () => slash.destroy()
+    });
+  }
+
+  private updateRemotePlayerHp(data: PlayerHpUpdateData): void {
+    const remotePlayer = this.remotePlayers.get(data.playerId);
+    if (!remotePlayer) return;
+
+    remotePlayer.hp = data.hp;
+    remotePlayer.maxHp = data.maxHp;
+
+    if (remotePlayer.hpBar) {
+      this.updateRemotePlayerHpBar(remotePlayer.hpBar, remotePlayer.sprite.x, remotePlayer.sprite.y, data.hp, data.maxHp);
+    }
+  }
+
+  private spawnRemoteItem(data: ItemRespawnData): void {
+    // Verificar si el item ya existe
+    const existingItem = this.worldItems.find(item =>
+      item.spawn.x === data.x && item.spawn.y === data.y && !item.pickedUp
+    );
+    if (existingItem) return;
+
+    // Crear el item
+    const spawn = {
+      itemId: data.itemId,
+      x: data.x,
+      y: data.y,
+      quantity: data.quantity,
+      respawnTime: 30000
+    };
+
+    this.spawnWorldItem(spawn);
+  }
+
+  private renderRemoteSpell(data: SpellCastedData): void {
+    const spell = getSpellDefinition(data.spellId);
+    if (!spell) return;
+
+    // Si es hechizo de curación propio, solo mostrar efecto visual
+    if (spell.type === 'heal' && spell.targetType === 'self') {
+      const healEffect = this.add.circle(data.fromX, data.fromY, 30, spell.effectColor, 0.5);
+      healEffect.setDepth(20);
+      this.tweens.add({
+        targets: healEffect,
+        scaleX: 2,
+        scaleY: 2,
+        alpha: 0,
+        duration: 500,
+        onComplete: () => healEffect.destroy()
+      });
+      return;
+    }
+
+    // Si es instantáneo (sin proyectil)
+    if (!spell.projectileSpeed || spell.projectileSpeed === 0) {
+      const impactEffect = this.add.circle(data.targetX, data.targetY, spell.radius || 30, spell.effectColor, 0.6);
+      impactEffect.setDepth(20);
+      this.tweens.add({
+        targets: impactEffect,
+        scaleX: 1.5,
+        scaleY: 1.5,
+        alpha: 0,
+        duration: 400,
+        onComplete: () => impactEffect.destroy()
+      });
+      return;
+    }
+
+    // Crear proyectil
+    const projectile = this.add.circle(data.fromX, data.fromY, 10, spell.effectColor);
+    projectile.setDepth(20);
+    const glow = this.add.circle(data.fromX, data.fromY, 15, spell.effectColor, 0.4);
+    glow.setDepth(19);
+
+    const distance = Phaser.Math.Distance.Between(data.fromX, data.fromY, data.targetX, data.targetY);
+    const duration = (distance / (spell.projectileSpeed || 300)) * 1000;
+
+    this.tweens.add({
+      targets: [projectile, glow],
+      x: data.targetX,
+      y: data.targetY,
+      duration,
+      ease: 'Linear',
+      onComplete: () => {
+        const impact = this.add.circle(data.targetX, data.targetY, spell.radius || 20, spell.effectColor, 0.7);
+        impact.setDepth(20);
+        this.tweens.add({
+          targets: impact,
+          scaleX: 2,
+          scaleY: 2,
+          alpha: 0,
+          duration: 300,
+          onComplete: () => impact.destroy()
+        });
+        projectile.destroy();
+        glow.destroy();
+      }
+    });
+  }
+
+  private applyRemoteEnemyDamage(data: EnemyDamageData): void {
+    const entity = this.entities[data.enemyIndex];
+    if (!entity || !entity.isEnemy || entity.hp <= 0) return;
+
+    // Actualizar HP del enemigo
+    entity.hp = data.newHp;
+
+    // Mostrar daño flotante
+    this.showDamageText(entity.sprite.x, entity.sprite.y, data.damage);
+
+    // Efecto visual de daño
+    entity.sprite.setTint(0xff0000);
+    this.time.delayedCall(100, () => {
+      if (entity.sprite.active) {
+        entity.sprite.clearTint();
+      }
+    });
+
+    // Actualizar barra de vida
+    if (entity.hpBar) {
+      this.updateEnemyHpBar(entity.hpBar, entity.sprite.x, entity.sprite.y, Math.max(0, entity.hp), entity.maxHp);
+    }
+  }
+
+  private applyRemoteEnemyDeath(data: EnemyDeathData): void {
+    const entity = this.entities[data.enemyIndex];
+    if (!entity || !entity.isEnemy) return;
+
+    // Marcar como muerto
+    entity.hp = 0;
+
+    // Mensaje en chat
+    this.events.emit('chat:message', {
+      text: `${data.killerName} derrotó a ${entity.name}`,
+      color: '#ffff00'
+    });
+
+    // Animación de muerte
+    entity.sprite.setTint(0x888888);
+    entity.nameText.destroy();
+    entity.hpBar?.destroy();
+
+    this.tweens.add({
+      targets: entity.sprite,
+      alpha: 0,
+      y: entity.sprite.y + 20,
+      duration: 500,
+      onComplete: () => {
+        entity.sprite.destroy();
+      }
+    });
+
+    // Respawn después de un tiempo
+    this.time.delayedCall(10000, () => {
+      this.respawnEnemy(entity);
+    });
+  }
+
+  private updateRemotePlayerPosition(data: PlayerMovedData): void {
+    const remotePlayer = this.remotePlayers.get(data.id);
+    if (!remotePlayer) return;
+
+    remotePlayer.targetX = data.x;
+    remotePlayer.targetY = data.y;
+    remotePlayer.direction = data.direction;
+
+    // Actualizar mapId y visibilidad si cambió de mapa
+    if (data.mapId !== remotePlayer.mapId) {
+      remotePlayer.mapId = data.mapId;
+      const isOnSameMap = data.mapId === this.currentMapId;
+      remotePlayer.sprite.setVisible(isOnSameMap);
+      remotePlayer.nameText.setVisible(isOnSameMap);
+    }
+
+    // Actualizar textura según dirección
+    const textureKey = `player-${data.direction}-0`;
+    if (this.textures.exists(textureKey)) {
+      remotePlayer.sprite.setTexture(textureKey);
+    }
+  }
+
+  private loadMap(mapId: number): void {
+    const mapDef = getMapDefinition(mapId);
+    if (!mapDef) {
+      console.error(`Map ${mapId} not found!`);
+      return;
+    }
+
+    this.currentMapId = mapId;
+    this.currentMapDef = mapDef;
+
+    // Actualizar dimensiones del mapa
+    (this as any).MAP_WIDTH = mapDef.width;
+    (this as any).MAP_HEIGHT = mapDef.height;
+
+    // Crear tiles del mapa
+    this.createTileMap();
+
+    // Crear decoraciones
+    this.createDecorationsFromDefinition(mapDef.decorations);
+
+    // Crear NPCs
+    this.createNPCsFromDefinition(mapDef.npcs);
+
+    // Crear enemigos
+    this.createEnemiesFromDefinition(mapDef.enemies);
+
+    // Crear items del mapa
+    this.createItemsFromDefinition(mapDef.items || []);
+
+    // Actualizar límites del mundo
+    this.physics.world.setBounds(
+      this.TILE_SIZE * mapDef.waterBorderWidth,
+      this.TILE_SIZE * mapDef.waterBorderWidth,
+      (mapDef.width - mapDef.waterBorderWidth * 2) * this.TILE_SIZE,
+      (mapDef.height - mapDef.waterBorderWidth * 2) * this.TILE_SIZE
+    );
+
+    // Actualizar límites de cámara
+    this.cameras.main.setBounds(
+      0,
+      0,
+      mapDef.width * this.TILE_SIZE,
+      mapDef.height * this.TILE_SIZE
+    );
+  }
+
+  private cleanupCurrentMap(): void {
+    // Destruir todos los objetos del mapa actual
+    this.mapObjects.forEach(obj => {
+      if (obj && obj.active) {
+        obj.destroy();
+      }
+    });
+    this.mapObjects = [];
+
+    // Limpiar entidades (NPCs y enemigos)
+    this.entities.forEach(entity => {
+      if (entity.sprite && entity.sprite.active) {
+        entity.sprite.destroy();
+      }
+      if (entity.nameText && entity.nameText.active) {
+        entity.nameText.destroy();
+      }
+      if (entity.hpBar) {
+        entity.hpBar.destroy();
+      }
+    });
+    this.entities = [];
+
+    // Limpiar timers de enemigos
+    this.enemyTimers.forEach(timer => timer.destroy());
+    this.enemyTimers = [];
+
+    // Limpiar textos de daño
+    this.damageTexts.forEach(text => {
+      if (text.active) text.destroy();
+    });
+    this.damageTexts = [];
+
+    // Limpiar items del mundo
+    this.worldItems.forEach(item => {
+      if (item.sprite && item.sprite.active) {
+        item.sprite.destroy();
+      }
+      if (item.respawnTimer) {
+        item.respawnTimer.destroy();
+      }
+    });
+    this.worldItems = [];
+
+    // Limpiar grupos de física
+    this.obstacles.clear(true, true);
+    this.enemyGroup.clear(true, true);
+  }
+
+  private changeMap(exit: MapExit): void {
+    if (this.isTransitioning) return;
+
+    this.isTransitioning = true;
+    this.inputEnabled = false;
+
+    // Detener movimiento del jugador
+    const body = this.player.body as Phaser.Physics.Arcade.Body;
+    body.setVelocity(0);
+
+    // Fade out
+    this.cameras.main.fadeOut(300, 0, 0, 0);
+
+    this.cameras.main.once('camerafadeoutcomplete', () => {
+      // Limpiar mapa actual
+      this.cleanupCurrentMap();
+
+      // Cargar nuevo mapa
+      this.loadMap(exit.destinationMapId);
+
+      // Posicionar jugador en la nueva posición
+      const spawnX = exit.spawnPosition.x * this.TILE_SIZE;
+      const spawnY = exit.spawnPosition.y * this.TILE_SIZE;
+      this.player.setPosition(spawnX, spawnY);
+      this.playerState.x = spawnX;
+      this.playerState.y = spawnY;
+
+      // Actualizar nombre del jugador posición
+      this.playerNameText.setPosition(this.player.x, this.player.y - 40);
+
+      // Emitir evento de cambio de mapa
+      this.events.emit('map:changed', {
+        mapId: this.currentMapId,
+        mapName: this.currentMapDef.displayName
+      });
+
+      // Emitir posición actualizada
+      this.events.emit('player:position', { x: this.player.x, y: this.player.y });
+
+      // Actualizar visibilidad de jugadores remotos basado en el nuevo mapa
+      this.updateRemotePlayersVisibility();
+
+      // Mensaje de llegada
+      this.events.emit('chat:message', {
+        text: `Has llegado a ${this.currentMapDef.displayName}`,
+        color: '#00ffff'
+      });
+
+      // Cambiar música y sonidos ambientales
+      if (this.audioManager) {
+        this.audioManager.playMapMusic(this.currentMapId);
+        this.audioManager.startAmbientSound(this.currentMapId);
+      }
+
+      // Fade in
+      this.cameras.main.fadeIn(300, 0, 0, 0);
+
+      this.cameras.main.once('camerafadeincomplete', () => {
+        this.isTransitioning = false;
+        this.inputEnabled = true;
+      });
+    });
+  }
+
+  private checkMapExit(): void {
+    if (this.isTransitioning || !this.currentMapDef) return;
+
+    const tileX = Math.floor(this.player.x / this.TILE_SIZE);
+    const tileY = Math.floor(this.player.y / this.TILE_SIZE);
+
+    const exit = findExitAtPosition(this.currentMapDef, tileX, tileY);
+    if (exit) {
+      // Verificar que el mapa destino existe
+      const destMap = getMapDefinition(exit.destinationMapId);
+      if (destMap) {
+        this.changeMap(exit);
+      } else {
+        // Mapa no implementado aún
+        this.events.emit('chat:message', {
+          text: 'No puedes ir por ahí todavía...',
+          color: '#ff8800'
+        });
+        // Empujar al jugador hacia atrás
+        const body = this.player.body as Phaser.Physics.Arcade.Body;
+        switch (exit.direction) {
+          case 'north': body.setVelocityY(100); break;
+          case 'south': body.setVelocityY(-100); break;
+          case 'east': body.setVelocityX(-100); break;
+          case 'west': body.setVelocityX(100); break;
+        }
+      }
+    }
+  }
+
+  private createTileMap(): void {
+    const mapDef = this.currentMapDef;
+    const mapWidth = mapDef.width;
+    const mapHeight = mapDef.height;
+    const borderWidth = mapDef.waterBorderWidth;
+    const floorType = mapDef.floorType || 'grass';
+
+    // Usar tiles texturizados
+    for (let y = 0; y < mapHeight; y++) {
+      for (let x = 0; x < mapWidth; x++) {
+        const worldX = x * this.TILE_SIZE;
+        const worldY = y * this.TILE_SIZE;
+
+        const isEdge = x < borderWidth || x >= mapWidth - borderWidth ||
+                       y < borderWidth || y >= mapHeight - borderWidth;
+        const isPath = this.isTileOnPath(x, y, mapDef.paths);
+
+        let textureKey: string;
+
+        if (isEdge) {
+          // Bordes: agua normal, lava para mazmorras, hielo para nieve
+          if (floorType === 'dungeon') {
+            textureKey = 'tile-dungeon-0'; // Piedra oscura en los bordes
+          } else {
+            textureKey = 'tile-water';
+          }
+        } else if (isPath) {
+          // Caminos según tipo de suelo
+          if (floorType === 'dungeon') {
+            textureKey = 'tile-dungeon-path';
+          } else if (floorType === 'snow') {
+            textureKey = 'tile-snow-path';
+          } else {
+            textureKey = 'tile-path';
+          }
+        } else {
+          // Variación aleatoria según tipo de suelo
+          const tileVariant = Math.floor(Math.random() * 4);
+          if (floorType === 'dungeon') {
+            textureKey = `tile-dungeon-${tileVariant}`;
+          } else if (floorType === 'snow') {
+            textureKey = `tile-snow-${tileVariant}`;
+          } else {
+            textureKey = `tile-grass-${tileVariant}`;
+          }
+        }
+
+        let tile: Phaser.GameObjects.GameObject;
+
+        if (this.textures.exists(textureKey)) {
+          const sprite = this.add.sprite(worldX, worldY, textureKey);
+          sprite.setOrigin(0);
+          sprite.setDepth(-1);
+          tile = sprite;
+        } else {
+          // Fallback a rectángulo con colores según tipo de suelo
+          let color: number;
+          if (isEdge) {
+            if (floorType === 'dungeon') color = 0x1a1a22;
+            else color = 0x1a4a8a;
+          } else if (isPath) {
+            if (floorType === 'dungeon') color = 0x3a3a45;
+            else if (floorType === 'snow') color = 0xc8c8d8;
+            else color = 0x8b7355;
+          } else {
+            if (floorType === 'dungeon') color = 0x2a2a32;
+            else if (floorType === 'snow') color = 0xe8e8f0;
+            else color = 0x3d5a3d;
+          }
+
+          const rect = this.add.rectangle(worldX, worldY, this.TILE_SIZE, this.TILE_SIZE, color);
+          rect.setOrigin(0);
+          rect.setDepth(-1);
+          tile = rect;
+        }
+
+        this.mapObjects.push(tile);
+      }
+    }
+  }
+
+  private isTileOnPath(x: number, y: number, paths: MapDefinition['paths']): boolean {
+    for (const path of paths) {
+      if (path.orientation === 'horizontal') {
+        // Camino horizontal: y fijo
+        if (y >= path.fixed && y < path.fixed + path.width &&
+            x >= path.start && x <= path.end) {
+          return true;
+        }
+      } else {
+        // Camino vertical: x fijo
+        if (x >= path.fixed && x < path.fixed + path.width &&
+            y >= path.start && y <= path.end) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  private createDecorationsFromDefinition(decorations: DecorationData[]): void {
+    decorations.forEach(dec => {
+      const worldX = dec.x * this.TILE_SIZE;
+      const worldY = dec.y * this.TILE_SIZE;
+
+      switch (dec.type) {
+        case 'fountain':
+          this.createFountain(worldX, worldY);
+          break;
+        case 'tree':
+          this.createTree(worldX, worldY);
+          break;
+        case 'building':
+          if (dec.name && dec.color !== undefined) {
+            this.createBuilding(worldX, worldY, dec.name, dec.color);
+          }
+          break;
+      }
+    });
+  }
+
+  private createFountain(x: number, y: number): void {
+    // Base de piedra
+    const base = this.add.ellipse(x, y, 96, 64, 0x5a5a6a);
+    base.setStrokeStyle(3, 0x3a3a5a);
+    base.setDepth(0);
+    this.mapObjects.push(base);
+
+    // Colisión de la fuente
+    const collider = this.add.rectangle(x, y, 90, 60);
+    this.physics.add.existing(collider, true);
+    this.obstacles.add(collider);
+    this.mapObjects.push(collider);
+
+    // Agua animada
+    const water = this.add.ellipse(x, y - 5, 80, 50, 0x3a7aaa);
+    water.setDepth(1);
+    this.mapObjects.push(water);
+
+    // Centro de la fuente
+    const center = this.add.ellipse(x, y - 10, 24, 16, 0x6a6a7a);
+    center.setStrokeStyle(2, 0x4a4a6a);
+    center.setDepth(2);
+    this.mapObjects.push(center);
+
+    // Animación del agua
+    this.tweens.add({
+      targets: water,
+      scaleX: 1.05,
+      scaleY: 1.02,
+      duration: 1000,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut'
+    });
+
+    // Gotas de agua animadas
+    for (let i = 0; i < 5; i++) {
+      const drop = this.add.circle(
+        x + (Math.random() - 0.5) * 40,
+        y - 20,
+        3,
+        0x6abaff
+      );
+      drop.setDepth(3);
+      drop.setAlpha(0.7);
+      this.mapObjects.push(drop);
+
+      this.tweens.add({
+        targets: drop,
+        y: y + 10,
+        alpha: 0,
+        duration: 1000 + Math.random() * 500,
+        repeat: -1,
+        delay: Math.random() * 500
+      });
+    }
+  }
+
+  private createTree(x: number, y: number): void {
+    // Tronco
+    const trunk = this.add.rectangle(x + 16, y + 28, 14, 24, 0x5a3a2a);
+    trunk.setDepth(5);
+    this.mapObjects.push(trunk);
+
+    // Copa (múltiples círculos)
+    const foliage1 = this.add.circle(x + 16, y, 22, 0x2a5a2a);
+    const foliage2 = this.add.circle(x + 6, y + 10, 18, 0x3a6a3a);
+    const foliage3 = this.add.circle(x + 26, y + 10, 18, 0x3a6a3a);
+
+    [foliage1, foliage2, foliage3].forEach(f => {
+      f.setDepth(6);
+      this.mapObjects.push(f);
+    });
+
+    // Colisión del árbol (zona del tronco)
+    const collider = this.add.rectangle(x + 16, y + 20, 24, 40);
+    this.physics.add.existing(collider, true); // true = static
+    this.obstacles.add(collider);
+    this.mapObjects.push(collider);
+
+    // Animación de balanceo
+    this.tweens.add({
+      targets: [foliage1, foliage2, foliage3],
+      x: '+=3',
+      duration: 2000 + Math.random() * 1000,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut'
+    });
+  }
+
+  private createBuilding(x: number, y: number, name: string, color: number): void {
+    // Sombra
+    const shadow = this.add.ellipse(x, y + 35, 90, 30, 0x000000, 0.3);
+    shadow.setDepth(0);
+    this.mapObjects.push(shadow);
+
+    // Estructura
+    const building = this.add.rectangle(x, y, 80, 65, color);
+    building.setStrokeStyle(2, Phaser.Display.Color.ValueToColor(color).darken(30).color);
+    building.setDepth(5);
+    this.mapObjects.push(building);
+
+    // Colisión del edificio
+    const collider = this.add.rectangle(x, y, 85, 70);
+    this.physics.add.existing(collider, true);
+    this.obstacles.add(collider);
+    this.mapObjects.push(collider);
+
+    // Techo
+    const roof = this.add.triangle(x, y - 50, 0, 35, 55, -20, 110, 35, 0x8a3a2a);
+    roof.setStrokeStyle(1, 0x6a2a1a);
+    roof.setDepth(6);
+    this.mapObjects.push(roof);
+
+    // Puerta
+    const door = this.add.rectangle(x, y + 18, 22, 35, 0x3a2a1a);
+    door.setDepth(6);
+    this.mapObjects.push(door);
+
+    // Ventanas
+    const window1 = this.add.rectangle(x - 22, y - 8, 14, 14, 0x4a6a8a);
+    const window2 = this.add.rectangle(x + 22, y - 8, 14, 14, 0x4a6a8a);
+    [window1, window2].forEach(w => {
+      w.setStrokeStyle(1, 0x3a3a3a);
+      w.setDepth(6);
+      this.mapObjects.push(w);
+    });
+
+    // Cartel
+    const sign = this.add.text(x, y - 80, name, {
+      fontFamily: 'Arial',
+      fontSize: '12px',
+      color: '#ffffff',
+      backgroundColor: '#000000cc',
+      padding: { x: 6, y: 3 }
+    });
+    sign.setOrigin(0.5);
+    sign.setDepth(10);
+    this.mapObjects.push(sign);
+  }
+
+  private createNPCsFromDefinition(npcDataList: NPCData[]): void {
+    npcDataList.forEach(data => {
+      const npcX = data.x * this.TILE_SIZE;
+      const npcY = data.y * this.TILE_SIZE;
+
+      let sprite: Phaser.GameObjects.Sprite;
+
+      if (this.textures.exists(data.sprite)) {
+        sprite = this.add.sprite(npcX, npcY, data.sprite);
+        sprite.setScale(1.5);
+      } else {
+        // Fallback - crear un sprite con un rectángulo
+        const graphics = this.add.graphics();
+        graphics.fillStyle(0x8a6a4a, 1);
+        graphics.fillRect(0, 0, 25, 45);
+        graphics.generateTexture('npc-fallback-' + data.x + '-' + data.y, 25, 45);
+        graphics.destroy();
+        sprite = this.add.sprite(npcX, npcY, 'npc-fallback-' + data.x + '-' + data.y);
+      }
+
+      sprite.setDepth(10);
+      sprite.setInteractive({ useHandCursor: true, pixelPerfect: false });
+
+      // Añadir física para colisión
+      this.physics.add.existing(sprite, true); // true = static body
+      const body = sprite.body as Phaser.Physics.Arcade.StaticBody;
+      body.setSize(30, 40);
+      this.obstacles.add(sprite);
+
+      // Guardar el diálogo en el sprite
+      sprite.setData('dialog', data.dialog);
+      sprite.setData('npcName', data.name);
+
+      // Nombre del NPC
+      const nameText = this.add.text(npcX, npcY - 35, data.name, {
+        fontFamily: 'Arial',
+        fontSize: '11px',
+        color: '#00ff00',
+        stroke: '#000000',
+        strokeThickness: 2
+      });
+      nameText.setOrigin(0.5);
+      nameText.setDepth(11);
+
+      // Click para interactuar
+      sprite.on('pointerdown', () => {
+        const dist = Phaser.Math.Distance.Between(this.player.x, this.player.y, sprite.x, sprite.y);
+        if (dist < 80) {
+          this.events.emit('chat:message', {
+            text: `${data.name}: "${data.dialog}"`,
+            color: '#00ffff'
+          });
+        } else {
+          this.events.emit('chat:message', {
+            text: 'Estás muy lejos para hablar.',
+            color: '#ff8800'
+          });
+        }
+      });
+
+      this.entities.push({
+        sprite,
+        nameText,
+        name: data.name,
+        hp: 100,
+        maxHp: 100,
+        isEnemy: false,
+        direction: 'south'
+      });
+    });
+  }
+
+  private createEnemiesFromDefinition(enemyDataList: EnemyData[]): void {
+    enemyDataList.forEach((data, index) => {
+      const enemyX = data.x * this.TILE_SIZE;
+      const enemyY = data.y * this.TILE_SIZE;
+
+      // Obtener sprite específico del enemigo
+      const spriteKey = this.getEnemySpriteKey(data.name);
+      const sprite = this.add.sprite(enemyX, enemyY, spriteKey);
+      sprite.setScale(1.5);
+      sprite.setDepth(10);
+
+      // Añadir física al enemigo
+      this.physics.add.existing(sprite);
+      const body = sprite.body as Phaser.Physics.Arcade.Body;
+      body.setSize(24, 30);
+      body.setCollideWorldBounds(true);
+      body.setImmovable(false);
+      this.enemyGroup.add(sprite);
+
+      // Nombre del enemigo (rojo)
+      const nameText = this.add.text(enemyX, enemyY - 40, data.name, {
+        fontFamily: 'Arial',
+        fontSize: '10px',
+        color: '#ff4444',
+        stroke: '#000000',
+        strokeThickness: 2
+      });
+      nameText.setOrigin(0.5);
+      nameText.setDepth(11);
+
+      // Barra de vida
+      const hpBar = this.add.graphics();
+      this.updateEnemyHpBar(hpBar, enemyX, enemyY, data.hp, data.hp);
+      hpBar.setDepth(12);
+
+      // Datos adicionales en el sprite
+      sprite.setData('exp', data.exp);
+      sprite.setData('gold', data.gold);
+      sprite.setData('index', index);
+      sprite.setData('originalX', enemyX);
+      sprite.setData('originalY', enemyY);
+
+      // Calcular daño basado en HP del enemigo
+      const attackDamage = Math.max(5, Math.floor(data.hp / 10));
+
+      this.entities.push({
+        sprite,
+        nameText,
+        name: data.name,
+        hp: data.hp,
+        maxHp: data.hp,
+        isEnemy: true,
+        direction: 'south',
+        hpBar,
+        attackDamage,
+        attackRange: 40,
+        aggroRange: 150,
+        speed: 60 + Math.random() * 30,
+        attackCooldown: 1500,
+        lastAttackTime: 0,
+        originalX: enemyX,
+        originalY: enemyY
+      });
+    });
+  }
+
+  private getEnemySpriteKey(name: string): string {
+    switch (name) {
+      // Lobos
+      case 'Lobo':
+      case 'Lobo Alfa':
+        return 'enemy-wolf';
+      // Lobo de hielo
+      case 'Lobo de las Nieves':
+        return 'enemy-snow-wolf';
+      // Arañas
+      case 'Araña Gigante':
+      case 'Araña del Bosque':
+      case 'Araña Venenosa':
+      case 'Araña de Cueva':
+        return 'enemy-spider';
+      // Esqueletos
+      case 'Esqueleto':
+      case 'Esqueleto Antiguo':
+      case 'Esqueleto Guerrero':
+      case 'Esqueleto Mago':
+      case 'Espantapájaros Maldito':
+        return 'enemy-skeleton';
+      // Bandidos
+      case 'Bandido':
+      case 'Bandido del Desierto':
+      case 'Pirata':
+      case 'Pirata Capitán':
+        return 'enemy-bandit';
+      // Goblins y pequeños
+      case 'Goblin':
+      case 'Duende Maligno':
+        return 'enemy-goblin';
+      // Ratas
+      case 'Rata Gigante':
+        return 'enemy-rat';
+      // Osos
+      case 'Oso':
+        return 'enemy-bear';
+      // Serpientes
+      case 'Serpiente':
+      case 'Serpiente Venenosa':
+      case 'Serpiente Marina':
+      case 'Serpiente del Desierto':
+        return 'enemy-snake';
+      // Jabalíes/Cerdos
+      case 'Cerdo Salvaje':
+      case 'Jabalí':
+        return 'enemy-boar';
+      // Zombies
+      case 'Zombie':
+        return 'enemy-zombie';
+      // Fantasmas/Espíritus
+      case 'Fantasma':
+      case 'Fantasma Antiguo':
+      case 'Espíritu del Pantano':
+      case 'Caballero Fantasma':
+      case 'Espectro':
+      case 'Lobo Espectral':
+        return 'enemy-ghost';
+      // Slimes
+      case 'Slime':
+      case 'Slime Gigante':
+      case 'Slime de Cueva':
+        return 'enemy-slime';
+      // Golems
+      case 'Golem de Piedra':
+      case 'Golem de Lava':
+        return 'enemy-golem';
+      // Golem de hielo
+      case 'Golem de Hielo':
+        return 'enemy-ice-golem';
+      // Murciélagos
+      case 'Murciélago Gigante':
+      case 'Cuervo Gigante':
+      case 'Águila Gigante':
+      case 'Buitre':
+        return 'enemy-bat';
+      // Águila de hielo
+      case 'Águila de Hielo':
+        return 'enemy-ice-eagle';
+      // Dragones (bosses)
+      case 'Fénix':
+        return 'enemy-dragon';
+      // Dragón de hielo
+      case 'Dragón de Escarcha':
+        return 'enemy-frost-dragon';
+      // Otros monstruos con sprites aproximados
+      case 'Cocodrilo':
+        return 'enemy-snake';
+      case 'Cabra Salvaje':
+        return 'enemy-boar';
+      case 'Troll de Montaña':
+      case 'Yeti':
+        return 'enemy-golem';
+      case 'Sirena':
+        return 'enemy-ghost';
+      case 'Cangrejo Gigante':
+        return 'enemy-spider';
+      case 'Momia':
+        return 'enemy-zombie';
+      case 'Hidra':
+        return 'enemy-dragon';
+      case 'Brujo del Pantano':
+      case 'Nigromante':
+      case 'Mago Oscuro':
+      case 'Vampiro':
+      case 'Liche':
+        return 'enemy-skeleton';
+      case 'Guardián de la Cripta':
+      case 'Guardian de las Ruinas':
+      case 'Gárgola':
+        return 'enemy-golem';
+      case 'Escorpión':
+        return 'enemy-spider';
+      case 'Hombre Topo':
+        return 'enemy-goblin';
+      case 'Planta Carnívora':
+      case 'Treant':
+        return 'enemy-slime';
+      case 'Elemental de Fuego':
+      case 'Salamandra':
+      case 'Demonio Menor':
+        return 'enemy-dragon';
+      default:
+        return 'enemy-bandit';
+    }
+  }
+
+  private createItemsFromDefinition(itemSpawns: ItemSpawn[]): void {
+    itemSpawns.forEach(spawn => {
+      this.spawnWorldItem(spawn);
+    });
+  }
+
+  private spawnWorldItem(spawn: ItemSpawn): void {
+    const itemDef = getItemDefinition(spawn.itemId);
+    if (!itemDef) return;
+
+    const worldX = spawn.x * this.TILE_SIZE + this.TILE_SIZE / 2;
+    const worldY = spawn.y * this.TILE_SIZE + this.TILE_SIZE / 2;
+
+    // Crear contenedor para el item
+    const container = this.add.container(worldX, worldY);
+
+    // Efecto de brillo debajo del item
+    const glow = this.add.circle(0, 4, 12, getItemColor(itemDef.type), 0.3);
+    container.add(glow);
+
+    // Icono del item (rectángulo coloreado por ahora)
+    const itemIcon = this.add.rectangle(0, 0, 16, 16, getItemColor(itemDef.type));
+    itemIcon.setStrokeStyle(1, 0x000000);
+    container.add(itemIcon);
+
+    // Cantidad si es mayor a 1
+    if (spawn.quantity > 1) {
+      const qtyText = this.add.text(8, 8, `${spawn.quantity}`, {
+        fontFamily: 'Arial',
+        fontSize: '9px',
+        color: '#ffffff',
+        stroke: '#000000',
+        strokeThickness: 2
+      });
+      qtyText.setOrigin(1, 1);
+      container.add(qtyText);
+    }
+
+    container.setDepth(5);
+
+    // Animación de flotación
+    this.tweens.add({
+      targets: container,
+      y: worldY - 3,
+      duration: 1000,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut'
+    });
+
+    // Animación de brillo
+    this.tweens.add({
+      targets: glow,
+      alpha: 0.6,
+      scaleX: 1.2,
+      scaleY: 1.2,
+      duration: 800,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut'
+    });
+
+    const worldItem: WorldItem = {
+      spawn,
+      sprite: container,
+      pickedUp: false
+    };
+
+    this.worldItems.push(worldItem);
+    this.mapObjects.push(container);
+  }
+
+  private checkItemPickup(): void {
+    if (!this.inputEnabled) return;
+
+    // Verificar si se presionó la tecla de recoger
+    if (!Phaser.Input.Keyboard.JustDown(this.pickupKey)) return;
+
+    const pickupRange = 40; // Rango de recogida en pixeles
+
+    for (const worldItem of this.worldItems) {
+      if (worldItem.pickedUp) continue;
+
+      const dist = Phaser.Math.Distance.Between(
+        this.player.x, this.player.y,
+        worldItem.sprite.x, worldItem.sprite.y
+      );
+
+      if (dist <= pickupRange) {
+        this.pickupItem(worldItem);
+        break; // Solo recoger un item por vez
+      }
+    }
+  }
+
+  private checkNPCInteraction(): void {
+    if (!this.inputEnabled) return;
+
+    // Verificar si se presionó la tecla de hablar
+    if (!Phaser.Input.Keyboard.JustDown(this.talkKey)) return;
+
+    const talkRange = 60; // Rango para hablar en pixeles
+
+    for (const entity of this.entities) {
+      if (entity.isEnemy) continue; // Solo NPCs amigables
+
+      const dist = Phaser.Math.Distance.Between(
+        this.player.x, this.player.y,
+        entity.sprite.x, entity.sprite.y
+      );
+
+      if (dist <= talkRange) {
+        const dialog = entity.sprite.getData('dialog');
+        const npcName = entity.sprite.getData('npcName') || entity.name;
+        if (dialog) {
+          this.events.emit('chat:message', {
+            text: `${npcName}: "${dialog}"`,
+            color: '#00ffff'
+          });
+        }
+        break; // Solo hablar con un NPC por vez
+      }
+    }
+  }
+
+  private pickupItem(worldItem: WorldItem): void {
+    const itemDef = getItemDefinition(worldItem.spawn.itemId);
+    if (!itemDef) return;
+
+    worldItem.pickedUp = true;
+
+    // Notificar al servidor que recogimos el item
+    socketManager.sendItemPickup(this.currentMapId, worldItem.spawn.x, worldItem.spawn.y);
+
+    // Animación de recogida
+    this.tweens.add({
+      targets: worldItem.sprite,
+      y: worldItem.sprite.y - 30,
+      alpha: 0,
+      scaleX: 0.5,
+      scaleY: 0.5,
+      duration: 200,
+      ease: 'Power2',
+      onComplete: () => {
+        worldItem.sprite.destroy();
+      }
+    });
+
+    // Emitir evento para añadir al inventario
+    this.events.emit('item:pickup', {
+      itemId: worldItem.spawn.itemId,
+      quantity: worldItem.spawn.quantity,
+      name: itemDef.name,
+      type: itemDef.type
+    });
+
+    // Mensaje en chat
+    this.events.emit('chat:message', {
+      text: `Recogiste ${worldItem.spawn.quantity}x ${itemDef.name}`,
+      color: '#88ff88'
+    });
+
+    // Si es oro, añadirlo directamente
+    if (itemDef.type === 'gold') {
+      this.playerState.gold += worldItem.spawn.quantity * itemDef.value;
+      this.emitStats();
+    }
+
+    // Respawn del item si tiene tiempo de respawn
+    if (worldItem.spawn.respawnTime && worldItem.spawn.respawnTime > 0) {
+      worldItem.respawnTimer = this.time.delayedCall(worldItem.spawn.respawnTime, () => {
+        this.respawnItem(worldItem);
+      });
+    }
+  }
+
+  private respawnItem(worldItem: WorldItem): void {
+    // Marcar como no recogido
+    worldItem.pickedUp = false;
+
+    // Recrear el sprite
+    const itemDef = getItemDefinition(worldItem.spawn.itemId);
+    if (!itemDef) return;
+
+    const worldX = worldItem.spawn.x * this.TILE_SIZE + this.TILE_SIZE / 2;
+    const worldY = worldItem.spawn.y * this.TILE_SIZE + this.TILE_SIZE / 2;
+
+    const container = this.add.container(worldX, worldY);
+
+    // Efecto de brillo
+    const glow = this.add.circle(0, 4, 12, getItemColor(itemDef.type), 0.3);
+    container.add(glow);
+
+    // Icono del item
+    const itemIcon = this.add.rectangle(0, 0, 16, 16, getItemColor(itemDef.type));
+    itemIcon.setStrokeStyle(1, 0x000000);
+    container.add(itemIcon);
+
+    // Cantidad
+    if (worldItem.spawn.quantity > 1) {
+      const qtyText = this.add.text(8, 8, `${worldItem.spawn.quantity}`, {
+        fontFamily: 'Arial',
+        fontSize: '9px',
+        color: '#ffffff',
+        stroke: '#000000',
+        strokeThickness: 2
+      });
+      qtyText.setOrigin(1, 1);
+      container.add(qtyText);
+    }
+
+    container.setDepth(5);
+    container.setAlpha(0);
+    container.setScale(0.5);
+
+    // Animación de aparición
+    this.tweens.add({
+      targets: container,
+      alpha: 1,
+      scaleX: 1,
+      scaleY: 1,
+      duration: 300,
+      ease: 'Back.easeOut'
+    });
+
+    // Animación de flotación
+    this.tweens.add({
+      targets: container,
+      y: worldY - 3,
+      duration: 1000,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
+      delay: 300
+    });
+
+    // Animación de brillo
+    this.tweens.add({
+      targets: glow,
+      alpha: 0.6,
+      scaleX: 1.2,
+      scaleY: 1.2,
+      duration: 800,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
+      delay: 300
+    });
+
+    worldItem.sprite = container;
+    this.mapObjects.push(container);
+
+    // Notificar respawn a otros jugadores
+    socketManager.sendItemRespawn({
+      mapId: this.currentMapId,
+      x: worldItem.spawn.x,
+      y: worldItem.spawn.y,
+      itemId: worldItem.spawn.itemId,
+      quantity: worldItem.spawn.quantity
+    });
+  }
+
+  private updateEnemyHpBar(graphics: Phaser.GameObjects.Graphics, x: number, y: number, hp: number, maxHp: number): void {
+    this.drawHpBar(graphics, x, y, hp, maxHp);
+  }
+
+  private moveEnemyRandomly(sprite: Phaser.GameObjects.Sprite, originalX: number, originalY: number): void {
+    if (!sprite.active) return;
+
+    const range = 64;
+    const newX = originalX + (Math.random() - 0.5) * range;
+    const newY = originalY + (Math.random() - 0.5) * range;
+
+    this.tweens.add({
+      targets: sprite,
+      x: newX,
+      y: newY,
+      duration: 1000,
+      ease: 'Linear'
+    });
+
+    // Actualizar posición del nombre y barra de vida
+    const entity = this.entities.find(e => e.sprite === sprite);
+    if (entity) {
+      this.tweens.add({
+        targets: [entity.nameText],
+        x: newX,
+        y: newY - 40,
+        duration: 1000
+      });
+
+      if (entity.hpBar) {
+        this.time.delayedCall(1000, () => {
+          if (entity.hpBar && sprite.active) {
+            this.updateEnemyHpBar(entity.hpBar, sprite.x, sprite.y, entity.hp, entity.maxHp);
+          }
+        });
+      }
+    }
+  }
+
+  private createPlayer(): void {
+    // Obtener nombre del registry (guardado en LoginScene)
+    const registryName = this.registry.get('playerName');
+    if (registryName) {
+      this.playerName = registryName;
+    }
+
+    // Usar textura real si existe
+    const textureKey = this.textures.exists('player') ? 'player' : 'player-south-0';
+
+    this.player = this.add.sprite(
+      this.playerState.x,
+      this.playerState.y,
+      textureKey
+    );
+
+    this.player.setScale(1.5);
+    this.player.setDepth(15);
+
+    // Nombre del jugador
+    this.playerNameText = this.add.text(
+      this.player.x,
+      this.player.y - 40,
+      this.playerName,
+      {
+        fontFamily: 'Arial',
+        fontSize: '11px',
+        color: '#ffffff',
+        stroke: '#000000',
+        strokeThickness: 2
+      }
+    );
+    this.playerNameText.setOrigin(0.5);
+    this.playerNameText.setDepth(16);
+
+    // Física
+    this.physics.add.existing(this.player);
+    const body = this.player.body as Phaser.Physics.Arcade.Body;
+    body.setCollideWorldBounds(true);
+    body.setSize(20, 35);
+
+    // Límites del mundo
+    this.physics.world.setBounds(
+      this.TILE_SIZE * 2,
+      this.TILE_SIZE * 2,
+      (this.MAP_WIDTH - 4) * this.TILE_SIZE,
+      (this.MAP_HEIGHT - 4) * this.TILE_SIZE
+    );
+  }
+
+  private setupInput(): void {
+    if (!this.input.keyboard) return;
+
+    // Deshabilitar menú contextual del navegador para click derecho
+    this.input.mouse?.disableContextMenu();
+
+    this.cursors = this.input.keyboard.createCursorKeys();
+
+    this.wasd = {
+      W: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.W),
+      A: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.A),
+      S: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.S),
+      D: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.D)
+    };
+
+    // Tecla de ataque
+    this.attackKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
+    this.spellKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E);
+
+    // Tecla para recoger items
+    this.pickupKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.G);
+
+    // Tecla para hablar con NPCs
+    this.talkKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.T);
+
+    // Click para atacar o lanzar hechizo
+    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      if (pointer.leftButtonDown()) {
+        if (this.selectedSpellId !== null) {
+          this.castSpellAtPosition(pointer);
+        } else {
+          this.performAttack();
+        }
+      } else if (pointer.rightButtonDown()) {
+        if (this.selectedSpellId !== null) {
+          this.selectedSpellId = null;
+          this.events.emit('chat:message', {
+            text: 'Hechizo deseleccionado',
+            color: '#888888'
+          });
+        }
+      }
+    });
+
+    // Escuchar selección de hechizo
+    const uiScene = this.scene.get('UIScene');
+    uiScene.events.on('spell:selected', (data: { spellId: number; spell: SpellDefinition }) => {
+      this.selectedSpellId = data.spellId;
+      this.events.emit('chat:message', {
+        text: `${data.spell.name} seleccionado. Click para lanzar.`,
+        color: '#aa44ff'
+      });
+    });
+  }
+
+  private setupCamera(): void {
+    const { WIDTH, HEIGHT, UI } = GAME_CONFIG;
+    const gameAreaWidth = WIDTH - UI.SIDEBAR_WIDTH;
+
+    this.cameras.main.setViewport(0, 0, gameAreaWidth, HEIGHT);
+    this.cameras.main.startFollow(this.player, true, 0.08, 0.08);
+    this.cameras.main.setBounds(
+      0,
+      0,
+      this.MAP_WIDTH * this.TILE_SIZE,
+      this.MAP_HEIGHT * this.TILE_SIZE
+    );
+    this.cameras.main.setZoom(1.5);
+  }
+
+  private setupCollisions(): void {
+    // Colisión jugador con obstáculos
+    this.physics.add.collider(this.player, this.obstacles);
+
+    // Colisión jugador con enemigos
+    this.physics.add.collider(this.player, this.enemyGroup);
+
+    // Colisión jugador con otros jugadores remotos
+    this.physics.add.collider(this.player, this.remotePlayersGroup);
+  }
+
+  private setupTestSeam(): void {
+    if (typeof window !== 'undefined') {
+      window.__TEST__ = {
+        ready: true,
+        seed: null,
+        state: () => ({
+          player: {
+            x: this.player.x,
+            y: this.player.y,
+            direction: this.playerState.direction,
+            isMoving: this.playerState.isMoving,
+            hp: this.playerState.hp,
+            mana: this.playerState.mana,
+            exp: this.playerState.exp,
+            level: this.playerState.level
+          },
+          scene: this.scene.key,
+          enemies: this.entities.filter(e => e.isEnemy).length
+        }),
+        commands: {
+          movePlayer: (x: number, y: number) => {
+            this.player.setPosition(x, y);
+            this.playerState.x = x;
+            this.playerState.y = y;
+          },
+          attack: () => this.performAttack(),
+          castSpell: () => this.castSpell()
+        }
+      };
+    }
+  }
+
+  update(time: number, delta: number): void {
+    this.handleMovement(delta);
+    this.updateAnimation(delta);
+    this.updatePlayerNamePosition();
+    this.handleCombatInput();
+    this.updateCooldowns(delta);
+    this.cleanupDamageTexts();
+    this.checkMapExit();
+    this.checkItemPickup();
+    this.checkNPCInteraction();
+    this.updateEnemyAI(time);
+    this.updateRemotePlayers();
+  }
+
+  private updateRemotePlayers(): void {
+    const lerpFactor = 0.15;
+    this.remotePlayers.forEach(rp => {
+      const dx = rp.targetX - rp.sprite.x;
+      const dy = rp.targetY - rp.sprite.y;
+      if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
+        rp.sprite.x += dx * lerpFactor;
+        rp.sprite.y += dy * lerpFactor;
+      } else {
+        rp.sprite.x = rp.targetX;
+        rp.sprite.y = rp.targetY;
+      }
+      rp.nameText.x = rp.sprite.x;
+      rp.nameText.y = rp.sprite.y - 40;
+      // Actualizar posición de la barra de HP
+      if (rp.hpBar) {
+        this.updateRemotePlayerHpBar(rp.hpBar, rp.sprite.x, rp.sprite.y, rp.hp, rp.maxHp);
+      }
+    });
+  }
+
+  private updateEnemyAI(time: number): void {
+    if (this.isTransitioning) return;
+
+    this.entities.forEach(entity => {
+      if (!entity.isEnemy || entity.hp <= 0 || !entity.sprite.active) return;
+
+      const body = entity.sprite.body as Phaser.Physics.Arcade.Body;
+      if (!body) return;
+
+      const distToPlayer = Phaser.Math.Distance.Between(
+        entity.sprite.x, entity.sprite.y,
+        this.player.x, this.player.y
+      );
+
+      const aggroRange = entity.aggroRange || 150;
+      const attackRange = entity.attackRange || 40;
+      const speed = entity.speed || 60;
+
+      if (distToPlayer <= aggroRange) {
+        // Enemigo detectó al jugador - perseguir
+        if (distToPlayer > attackRange) {
+          // Moverse hacia el jugador
+          const angle = Phaser.Math.Angle.Between(
+            entity.sprite.x, entity.sprite.y,
+            this.player.x, this.player.y
+          );
+          body.setVelocity(
+            Math.cos(angle) * speed,
+            Math.sin(angle) * speed
+          );
+
+          // Actualizar dirección visual
+          if (Math.abs(body.velocity.x) > Math.abs(body.velocity.y)) {
+            entity.direction = body.velocity.x > 0 ? 'east' : 'west';
+          } else {
+            entity.direction = body.velocity.y > 0 ? 'south' : 'north';
+          }
+        } else {
+          // En rango de ataque - detenerse y atacar
+          body.setVelocity(0);
+          this.enemyAttack(entity, time);
+        }
+      } else {
+        // Fuera de rango - volver a posición original o patrullar
+        const originalX = entity.originalX || entity.sprite.x;
+        const originalY = entity.originalY || entity.sprite.y;
+        const distToOrigin = Phaser.Math.Distance.Between(
+          entity.sprite.x, entity.sprite.y,
+          originalX, originalY
+        );
+
+        if (distToOrigin > 20) {
+          // Volver a posición original
+          const angle = Phaser.Math.Angle.Between(
+            entity.sprite.x, entity.sprite.y,
+            originalX, originalY
+          );
+          body.setVelocity(
+            Math.cos(angle) * speed * 0.5,
+            Math.sin(angle) * speed * 0.5
+          );
+        } else {
+          // En posición - idle
+          body.setVelocity(0);
+        }
+      }
+
+      // Actualizar posición del nombre y barra de HP
+      entity.nameText.setPosition(entity.sprite.x, entity.sprite.y - 40);
+      if (entity.hpBar) {
+        this.updateEnemyHpBar(entity.hpBar, entity.sprite.x, entity.sprite.y, entity.hp, entity.maxHp);
+      }
+    });
+  }
+
+  private enemyAttack(entity: Entity, time: number): void {
+    const cooldown = entity.attackCooldown || 1500;
+    const lastAttack = entity.lastAttackTime || 0;
+
+    if (time - lastAttack < cooldown) return;
+
+    entity.lastAttackTime = time;
+    const damage = entity.attackDamage || 5;
+
+    // Efecto visual de ataque
+    entity.sprite.setTint(0xff6666);
+    this.time.delayedCall(100, () => {
+      if (entity.sprite.active) {
+        entity.sprite.clearTint();
+      }
+    });
+
+    // Aplicar daño al jugador
+    this.playerState.hp -= damage;
+    if (this.playerState.hp < 0) this.playerState.hp = 0;
+
+    // Mostrar daño flotante en el jugador y sonido
+    this.showPlayerDamageText(damage);
+    this.audioManager?.playSFX('player_hit');
+
+    // Efecto de daño en el jugador
+    this.player.setTint(0xff0000);
+    this.time.delayedCall(100, () => {
+      this.player.clearTint();
+    });
+
+    // Emitir stats actualizados
+    this.emitStats();
+
+    // Verificar muerte del jugador
+    if (this.playerState.hp <= 0) {
+      this.playerDeath();
+    }
+  }
+
+  private showPlayerDamageText(damage: number): void {
+    const text = this.add.text(this.player.x, this.player.y - 30, `-${damage}`, {
+      fontFamily: 'Arial',
+      fontSize: '16px',
+      color: '#ff0000',
+      stroke: '#000000',
+      strokeThickness: 3
+    });
+    text.setOrigin(0.5);
+    text.setDepth(100);
+
+    this.tweens.add({
+      targets: text,
+      y: this.player.y - 70,
+      alpha: 0,
+      duration: 800,
+      ease: 'Power2',
+      onComplete: () => text.destroy()
+    });
+  }
+
+  private playerDeath(): void {
+    this.events.emit('chat:message', {
+      text: '¡Has muerto! Reapareciendo...',
+      color: '#ff0000'
+    });
+
+    // Sonido de muerte
+    this.audioManager?.playSFX('player_death');
+
+    // Desactivar input
+    this.inputEnabled = false;
+
+    // Efecto de muerte
+    this.player.setTint(0x444444);
+    this.cameras.main.fadeOut(1000, 0, 0, 0);
+
+    this.cameras.main.once('camerafadeoutcomplete', () => {
+      // Restaurar HP y posición
+      this.playerState.hp = this.playerState.maxHp;
+      this.playerState.mana = this.playerState.maxMana;
+
+      // Volver al spawn del mapa actual
+      const spawnX = this.currentMapDef.defaultSpawn.x * this.TILE_SIZE;
+      const spawnY = this.currentMapDef.defaultSpawn.y * this.TILE_SIZE;
+      this.player.setPosition(spawnX, spawnY);
+      this.playerState.x = spawnX;
+      this.playerState.y = spawnY;
+
+      this.player.clearTint();
+      this.emitStats();
+
+      this.cameras.main.fadeIn(500, 0, 0, 0);
+      this.cameras.main.once('camerafadeincomplete', () => {
+        this.inputEnabled = true;
+      });
+    });
+  }
+
+  private handleMovement(delta: number): void {
+    if (!this.cursors || !this.wasd || !this.inputEnabled) return;
+
+    const body = this.player.body as Phaser.Physics.Arcade.Body;
+    const speed = this.PLAYER_SPEED;
+
+    body.setVelocity(0);
+
+    let isMoving = false;
+    let direction = this.playerState.direction;
+
+    // Movimiento
+    if (this.cursors.left.isDown || this.wasd.A.isDown) {
+      body.setVelocityX(-speed);
+      direction = 'west';
+      isMoving = true;
+    } else if (this.cursors.right.isDown || this.wasd.D.isDown) {
+      body.setVelocityX(speed);
+      direction = 'east';
+      isMoving = true;
+    }
+
+    if (this.cursors.up.isDown || this.wasd.W.isDown) {
+      body.setVelocityY(-speed);
+      direction = 'north';
+      isMoving = true;
+    } else if (this.cursors.down.isDown || this.wasd.S.isDown) {
+      body.setVelocityY(speed);
+      direction = 'south';
+      isMoving = true;
+    }
+
+    // Normalizar diagonal
+    if (body.velocity.x !== 0 && body.velocity.y !== 0) {
+      body.velocity.normalize().scale(speed);
+    }
+
+    // Actualizar estado
+    const positionChanged = this.playerState.x !== this.player.x || this.playerState.y !== this.player.y;
+
+    this.playerState.isMoving = isMoving;
+    this.playerState.direction = direction;
+    this.playerState.x = this.player.x;
+    this.playerState.y = this.player.y;
+
+    if (positionChanged) {
+      this.events.emit('player:position', { x: this.player.x, y: this.player.y });
+      // Enviar posición al servidor
+      socketManager.sendMove(this.player.x, this.player.y, direction, this.currentMapId);
+    }
+  }
+
+  private updateAnimation(delta: number): void {
+    this.animationTimer += delta;
+
+    if (this.animationTimer >= this.ANIMATION_SPEED) {
+      this.animationTimer = 0;
+
+      if (this.playerState.isMoving) {
+        this.playerState.currentFrame = (this.playerState.currentFrame + 1) % 6;
+      } else {
+        this.playerState.currentFrame = 0;
+      }
+
+      // Actualizar textura del player
+      const textureKey = `player-${this.playerState.direction}-${this.playerState.currentFrame}`;
+      if (this.textures.exists(textureKey)) {
+        this.player.setTexture(textureKey);
+      }
+    }
+  }
+
+  private updatePlayerNamePosition(): void {
+    this.playerNameText.setPosition(this.player.x, this.player.y - 40);
+  }
+
+  private handleCombatInput(): void {
+    if (Phaser.Input.Keyboard.JustDown(this.attackKey)) {
+      this.performAttack();
+    }
+
+    if (Phaser.Input.Keyboard.JustDown(this.spellKey)) {
+      this.castSpell();
+    }
+  }
+
+  private performAttack(): void {
+    if (this.attackCooldown > 0) return;
+
+    this.isAttacking = true;
+    this.attackCooldown = this.ATTACK_COOLDOWN_TIME;
+
+    // Notificar ataque al servidor
+    socketManager.sendMeleeAttack({
+      x: this.player.x,
+      y: this.player.y,
+      direction: this.playerState.direction,
+      mapId: this.currentMapId
+    });
+
+    // Efecto visual y sonido de ataque
+    this.player.setTint(0xffaaaa);
+    this.audioManager?.playSFX('attack');
+    this.time.delayedCall(100, () => {
+      this.player.clearTint();
+      this.isAttacking = false;
+    });
+
+    // Calcular rango de ataque basado en dirección
+    const attackRange = 50;
+    let attackX = this.player.x;
+    let attackY = this.player.y;
+
+    switch (this.playerState.direction) {
+      case 'north': attackY -= attackRange; break;
+      case 'south': attackY += attackRange; break;
+      case 'east': attackX += attackRange; break;
+      case 'west': attackX -= attackRange; break;
+    }
+
+    // Verificar colisión con enemigos
+    this.entities.forEach(entity => {
+      if (!entity.isEnemy || entity.hp <= 0) return;
+
+      const dist = Phaser.Math.Distance.Between(
+        attackX, attackY,
+        entity.sprite.x, entity.sprite.y
+      );
+
+      if (dist < 60) {
+        this.damageEnemy(entity, 10 + Math.floor(Math.random() * 10));
+      }
+    });
+  }
+
+  private castSpell(): void {
+    if (this.playerState.mana < 10) {
+      this.events.emit('chat:message', {
+        text: 'No tienes suficiente maná',
+        color: '#ff4444'
+      });
+      return;
+    }
+
+    this.playerState.mana -= 10;
+    this.emitStats();
+
+    // Efecto visual y sonido de hechizo
+    this.player.setTint(0x4444ff);
+    this.audioManager?.playSFX('spell');
+    this.time.delayedCall(200, () => this.player.clearTint());
+
+    // Crear proyectil mágico
+    const spellRange = 150;
+    let targetX = this.player.x;
+    let targetY = this.player.y;
+
+    switch (this.playerState.direction) {
+      case 'north': targetY -= spellRange; break;
+      case 'south': targetY += spellRange; break;
+      case 'east': targetX += spellRange; break;
+      case 'west': targetX -= spellRange; break;
+    }
+
+    const spell = this.add.circle(this.player.x, this.player.y, 8, 0x4488ff);
+    spell.setDepth(20);
+
+    this.tweens.add({
+      targets: spell,
+      x: targetX,
+      y: targetY,
+      duration: 300,
+      ease: 'Linear',
+      onUpdate: () => {
+        // Verificar colisión durante el vuelo
+        this.entities.forEach(entity => {
+          if (!entity.isEnemy || entity.hp <= 0) return;
+
+          const dist = Phaser.Math.Distance.Between(
+            spell.x, spell.y,
+            entity.sprite.x, entity.sprite.y
+          );
+
+          if (dist < 30) {
+            this.damageEnemy(entity, 15 + Math.floor(Math.random() * 15));
+            spell.destroy();
+          }
+        });
+      },
+      onComplete: () => spell.destroy()
+    });
+
+    this.events.emit('chat:message', {
+      text: '¡Lanzaste un hechizo!',
+      color: '#4488ff'
+    });
+  }
+
+  private castSpellAtPosition(pointer: Phaser.Input.Pointer): void {
+    if (this.selectedSpellId === null) return;
+
+    const spell = getSpellDefinition(this.selectedSpellId);
+    if (!spell) return;
+
+    // Verificar cooldown
+    const lastCast = this.spellCooldowns.get(this.selectedSpellId) || 0;
+    const now = this.time.now;
+    if (now - lastCast < spell.cooldown) {
+      const remaining = Math.ceil((spell.cooldown - (now - lastCast)) / 1000);
+      this.events.emit('chat:message', {
+        text: `Cooldown: ${remaining}s`,
+        color: '#ff8800'
+      });
+      return;
+    }
+
+    // Verificar maná
+    if (this.playerState.mana < spell.manaCost) {
+      this.events.emit('chat:message', {
+        text: 'No tienes suficiente maná',
+        color: '#ff4444'
+      });
+      return;
+    }
+
+    // Convertir posición del click a coordenadas del mundo
+    const worldPoint = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+    const targetX = worldPoint.x;
+    const targetY = worldPoint.y;
+
+    // Verificar rango
+    const distToTarget = Phaser.Math.Distance.Between(
+      this.player.x, this.player.y,
+      targetX, targetY
+    );
+
+    if (distToTarget > spell.range) {
+      this.events.emit('chat:message', {
+        text: 'Fuera de rango',
+        color: '#ff8800'
+      });
+      return;
+    }
+
+    // Gastar maná y establecer cooldown
+    this.playerState.mana -= spell.manaCost;
+    this.spellCooldowns.set(this.selectedSpellId, now);
+    this.emitStats();
+
+    // Notificar al servidor del hechizo
+    socketManager.sendSpellCast({
+      spellId: this.selectedSpellId,
+      fromX: this.player.x,
+      fromY: this.player.y,
+      targetX,
+      targetY,
+      mapId: this.currentMapId
+    });
+
+    // Efecto visual en el jugador
+    this.player.setTint(spell.effectColor);
+    this.time.delayedCall(150, () => this.player.clearTint());
+
+    // Si el hechizo es de curación (self)
+    if (spell.type === 'heal' && spell.targetType === 'self') {
+      this.castHealSpell(spell);
+      return;
+    }
+
+    // Si es instantáneo (sin proyectil)
+    if (!spell.projectileSpeed || spell.projectileSpeed === 0) {
+      this.castInstantSpell(spell, targetX, targetY);
+      return;
+    }
+
+    // Crear proyectil
+    this.castProjectileSpell(spell, targetX, targetY);
+  }
+
+  private castHealSpell(spell: SpellDefinition): void {
+    const healAmount = Math.min(spell.damage, this.playerState.maxHp - this.playerState.hp);
+    this.playerState.hp += healAmount;
+    this.emitStats();
+
+    // Efecto visual de curación
+    const healEffect = this.add.circle(this.player.x, this.player.y, 30, spell.effectColor, 0.5);
+    healEffect.setDepth(20);
+
+    this.tweens.add({
+      targets: healEffect,
+      scaleX: 2,
+      scaleY: 2,
+      alpha: 0,
+      duration: 500,
+      onComplete: () => healEffect.destroy()
+    });
+
+    // Texto de curación
+    const healText = this.add.text(this.player.x, this.player.y - 30, `+${healAmount}`, {
+      fontFamily: 'Arial',
+      fontSize: '16px',
+      color: '#44ff44',
+      stroke: '#000000',
+      strokeThickness: 3
+    });
+    healText.setOrigin(0.5);
+    healText.setDepth(100);
+
+    this.tweens.add({
+      targets: healText,
+      y: this.player.y - 60,
+      alpha: 0,
+      duration: 800,
+      onComplete: () => healText.destroy()
+    });
+
+    this.events.emit('chat:message', {
+      text: `${spell.name}: +${healAmount} HP`,
+      color: '#44ff44'
+    });
+  }
+
+  private castInstantSpell(spell: SpellDefinition, targetX: number, targetY: number): void {
+    // Efecto visual en el punto de impacto
+    const impactEffect = this.add.circle(targetX, targetY, spell.radius || 30, spell.effectColor, 0.6);
+    impactEffect.setDepth(20);
+
+    this.tweens.add({
+      targets: impactEffect,
+      scaleX: 1.5,
+      scaleY: 1.5,
+      alpha: 0,
+      duration: 400,
+      onComplete: () => impactEffect.destroy()
+    });
+
+    // Aplicar daño en área
+    this.applySpellDamage(spell, targetX, targetY);
+
+    this.events.emit('chat:message', {
+      text: `¡${spell.name}!`,
+      color: '#' + spell.effectColor.toString(16).padStart(6, '0')
+    });
+  }
+
+  private castProjectileSpell(spell: SpellDefinition, targetX: number, targetY: number): void {
+    const projectile = this.add.circle(this.player.x, this.player.y, 10, spell.effectColor);
+    projectile.setDepth(20);
+
+    // Efecto de brillo
+    const glow = this.add.circle(this.player.x, this.player.y, 15, spell.effectColor, 0.4);
+    glow.setDepth(19);
+
+    const distance = Phaser.Math.Distance.Between(this.player.x, this.player.y, targetX, targetY);
+    const duration = (distance / (spell.projectileSpeed || 300)) * 1000;
+
+    this.tweens.add({
+      targets: [projectile, glow],
+      x: targetX,
+      y: targetY,
+      duration,
+      ease: 'Linear',
+      onComplete: () => {
+        // Efecto de impacto
+        const impact = this.add.circle(targetX, targetY, spell.radius || 20, spell.effectColor, 0.7);
+        impact.setDepth(20);
+
+        this.tweens.add({
+          targets: impact,
+          scaleX: 2,
+          scaleY: 2,
+          alpha: 0,
+          duration: 300,
+          onComplete: () => impact.destroy()
+        });
+
+        // Aplicar daño
+        this.applySpellDamage(spell, targetX, targetY);
+
+        projectile.destroy();
+        glow.destroy();
+      }
+    });
+
+    this.events.emit('chat:message', {
+      text: `¡${spell.name}!`,
+      color: '#' + spell.effectColor.toString(16).padStart(6, '0')
+    });
+  }
+
+  private applySpellDamage(spell: SpellDefinition, x: number, y: number): void {
+    const radius = spell.radius || 30;
+    const baseDamage = spell.damage;
+
+    this.entities.forEach(entity => {
+      if (!entity.isEnemy || entity.hp <= 0) return;
+
+      const dist = Phaser.Math.Distance.Between(x, y, entity.sprite.x, entity.sprite.y);
+
+      if (dist <= radius) {
+        // Daño disminuye con la distancia si hay radio
+        const damageMultiplier = radius > 0 ? 1 - (dist / radius) * 0.5 : 1;
+        const damage = Math.floor(baseDamage * damageMultiplier);
+
+        this.damageEnemy(entity, damage);
+      }
+    });
+  }
+
+  private damageEnemy(entity: Entity, damage: number): void {
+    entity.hp -= damage;
+
+    // Obtener índice del enemigo para sincronización
+    const enemyIndex = this.entities.indexOf(entity);
+
+    // Mostrar daño flotante y sonido
+    this.showDamageText(entity.sprite.x, entity.sprite.y, damage);
+    this.audioManager?.playSFX('hit');
+
+    // Efecto de daño
+    entity.sprite.setTint(0xff0000);
+    this.time.delayedCall(100, () => {
+      if (entity.sprite.active) {
+        entity.sprite.clearTint();
+      }
+    });
+
+    // Actualizar barra de vida
+    if (entity.hpBar) {
+      this.updateEnemyHpBar(entity.hpBar, entity.sprite.x, entity.sprite.y, Math.max(0, entity.hp), entity.maxHp);
+    }
+
+    // Notificar daño al servidor
+    if (enemyIndex >= 0) {
+      socketManager.sendEnemyDamage({
+        mapId: this.currentMapId,
+        enemyIndex,
+        damage,
+        newHp: Math.max(0, entity.hp),
+        attackerId: socketManager.getPlayerId() || ''
+      });
+    }
+
+    // Verificar muerte
+    if (entity.hp <= 0) {
+      this.killEnemy(entity);
+    }
+  }
+
+  private showDamageText(x: number, y: number, damage: number): void {
+    const text = this.add.text(x, y - 20, `-${damage}`, {
+      fontFamily: 'Arial',
+      fontSize: '14px',
+      color: '#ff4444',
+      stroke: '#000000',
+      strokeThickness: 2
+    });
+    text.setOrigin(0.5);
+    text.setDepth(100);
+
+    this.tweens.add({
+      targets: text,
+      y: y - 60,
+      alpha: 0,
+      duration: 1000,
+      ease: 'Power2',
+      onComplete: () => text.destroy()
+    });
+
+    this.damageTexts.push(text);
+  }
+
+  private killEnemy(entity: Entity): void {
+    const exp = entity.sprite.getData('exp') || 15;
+    const gold = entity.sprite.getData('gold') || 5;
+    const enemyIndex = this.entities.indexOf(entity);
+
+    // Dar recompensas
+    this.playerState.exp += exp;
+    this.playerState.gold += gold;
+
+    // Sonido de muerte del enemigo
+    this.audioManager?.playSFX('enemy_death');
+
+    // Verificar level up
+    const expToLevel = 100 * this.playerState.level;
+    if (this.playerState.exp >= expToLevel) {
+      this.playerState.exp -= expToLevel;
+      this.playerState.level++;
+      this.playerState.maxHp += 10;
+      this.playerState.hp = this.playerState.maxHp;
+      this.playerState.maxMana += 5;
+      this.playerState.mana = this.playerState.maxMana;
+
+      this.audioManager?.playSFX('level_up');
+      this.events.emit('chat:message', {
+        text: `¡Subiste al nivel ${this.playerState.level}!`,
+        color: '#ffd700'
+      });
+    }
+
+    this.emitStats();
+
+    this.events.emit('chat:message', {
+      text: `Derrotaste a ${entity.name} (+${exp} exp, +${gold} oro)`,
+      color: '#ffff00'
+    });
+
+    // Notificar muerte al servidor
+    if (enemyIndex >= 0) {
+      socketManager.sendEnemyDeath({
+        mapId: this.currentMapId,
+        enemyIndex,
+        killerId: socketManager.getPlayerId() || '',
+        killerName: this.playerName
+      });
+    }
+
+    // Animación de muerte
+    entity.sprite.setTint(0x888888);
+    entity.nameText.destroy();
+    entity.hpBar?.destroy();
+
+    this.tweens.add({
+      targets: entity.sprite,
+      alpha: 0,
+      y: entity.sprite.y + 20,
+      duration: 500,
+      onComplete: () => {
+        entity.sprite.destroy();
+      }
+    });
+
+    // Respawn después de un tiempo
+    this.time.delayedCall(10000, () => {
+      this.respawnEnemy(entity);
+    });
+  }
+
+  private respawnEnemy(oldEntity: Entity): void {
+    const x = (30 + Math.random() * 15) * this.TILE_SIZE;
+    const y = (5 + Math.random() * 30) * this.TILE_SIZE;
+
+    const spriteKey = this.getEnemySpriteKey(oldEntity.name);
+    const sprite = this.add.sprite(x, y, spriteKey);
+    sprite.setScale(1.5);
+    sprite.setDepth(10);
+
+    const nameText = this.add.text(x, y - 40, oldEntity.name, {
+      fontFamily: 'Arial',
+      fontSize: '10px',
+      color: '#ff4444',
+      stroke: '#000000',
+      strokeThickness: 2
+    });
+    nameText.setOrigin(0.5);
+    nameText.setDepth(11);
+
+    const hpBar = this.add.graphics();
+    this.updateEnemyHpBar(hpBar, x, y, oldEntity.maxHp, oldEntity.maxHp);
+    hpBar.setDepth(12);
+
+    sprite.setData('exp', oldEntity.sprite.getData('exp'));
+    sprite.setData('gold', oldEntity.sprite.getData('gold'));
+
+    const newEntity: Entity = {
+      sprite,
+      nameText,
+      name: oldEntity.name,
+      hp: oldEntity.maxHp,
+      maxHp: oldEntity.maxHp,
+      isEnemy: true,
+      direction: 'south',
+      hpBar
+    };
+
+    // Reemplazar en el array
+    const index = this.entities.indexOf(oldEntity);
+    if (index >= 0) {
+      this.entities[index] = newEntity;
+    } else {
+      this.entities.push(newEntity);
+    }
+
+    // Movimiento aleatorio
+    this.time.addEvent({
+      delay: 2000 + Math.random() * 2000,
+      callback: () => this.moveEnemyRandomly(sprite, x, y),
+      loop: true
+    });
+  }
+
+  private updateCooldowns(delta: number): void {
+    if (this.attackCooldown > 0) {
+      this.attackCooldown -= delta;
+    }
+  }
+
+  private cleanupDamageTexts(): void {
+    this.damageTexts = this.damageTexts.filter(t => t.active);
+  }
+
+  private emitStats(): void {
+    this.events.emit('player:stats', {
+      hp: this.playerState.hp,
+      maxHp: this.playerState.maxHp,
+      mana: this.playerState.mana,
+      maxMana: this.playerState.maxMana,
+      exp: this.playerState.exp,
+      expToLevel: 100 * this.playerState.level,
+      level: this.playerState.level,
+      gold: this.playerState.gold
+    });
+
+    // Sincronizar HP con otros jugadores
+    socketManager.sendPlayerHpUpdate({
+      playerId: socketManager.getPlayerId() || '',
+      hp: this.playerState.hp,
+      maxHp: this.playerState.maxHp,
+      mapId: this.currentMapId
+    });
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "spritesheets": {
+    "bodies": {
+      "path": "assets/graficos/1005.png",
+      "frameWidth": 25,
+      "frameHeight": 45
+    },
+    "weapons": {
+      "path": "assets/graficos/2000.png",
+      "frameWidth": 25,
+      "frameHeight": 45
+    }
+  },
+  "images": {
+    "grass": "assets/graficos/6000.png",
+    "building1": "assets/graficos/5000.png",
+    "building2": "assets/graficos/5001.png",
+    "building3": "assets/graficos/5002.png",
+    "effects": "assets/graficos/3.png",
+    "uiBar": "assets/graficos/5.png"
+  },
+  "tiles": {
+    "ground": [
+      "assets/graficos/6000.png",
+      "assets/graficos/6001.png",
+      "assets/graficos/6002.png"
+    ]
+  }
+}
