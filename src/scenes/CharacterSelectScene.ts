@@ -417,24 +417,36 @@ export class CharacterSelectScene extends Phaser.Scene {
 
     this.createCharacterModal.add([nameLabel, nameInputBg]);
 
-    // HTML Input
+    // HTML Input - posicionado sobre el fondo visual
     this.nameInput = document.createElement('input');
     this.nameInput.type = 'text';
     this.nameInput.placeholder = 'Ingresa un nombre...';
     this.nameInput.maxLength = 15;
+
+    // Calcular posición absoluta basada en el canvas
+    const canvas = this.game.canvas;
+    const canvasRect = canvas.getBoundingClientRect();
+    const scaleX = canvasRect.width / this.scale.width;
+    const scaleY = canvasRect.height / this.scale.height;
+
+    // Posición del input relativa al modal (80, nameY) con el modal centrado
+    const inputX = canvasRect.left + (width / 2 + 80) * scaleX;
+    const inputY = canvasRect.top + (height / 2 + nameY) * scaleY;
+
     this.nameInput.style.cssText = `
-      position: absolute;
-      left: calc(50% + 82px);
-      top: calc(50% - ${modalHeight / 2 - 95}px);
+      position: fixed;
+      left: ${inputX}px;
+      top: ${inputY}px;
       transform: translateY(-50%);
-      width: 210px;
+      width: ${210 * scaleX}px;
       padding: 8px 10px;
       background: transparent;
       border: none;
       color: #fff;
-      font-size: 14px;
+      font-size: ${14 * scaleY}px;
       font-family: Arial, sans-serif;
       outline: none;
+      box-sizing: border-box;
     `;
     this.nameInput.onkeydown = (e) => {
       if (e.key === 'Escape') this.hideCreateCharacterModal();
