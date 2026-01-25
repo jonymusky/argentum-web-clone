@@ -119,12 +119,19 @@ export class AuthService {
 
       const { data, error } = await supabase.auth.getUser(token);
 
-      if (error || !data.user) {
+      if (error) {
+        console.log(`[Auth] Token verification failed: ${error.message}`);
+        return null;
+      }
+
+      if (!data.user) {
+        console.log('[Auth] Token valid but no user data');
         return null;
       }
 
       return data.user;
-    } catch {
+    } catch (err) {
+      console.error('[Auth] Token verification error:', err);
       return null;
     }
   }

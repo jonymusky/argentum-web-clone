@@ -6,6 +6,7 @@ import { LoginScene } from './scenes/LoginScene';
 import { GameScene } from './scenes/GameScene';
 import { UIScene } from './scenes/UIScene';
 import { GAME_CONFIG } from './config/GameConfig';
+import { socketManager } from './network/SocketManager';
 
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.CANVAS,
@@ -38,7 +39,11 @@ declare global {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       commands: Record<string, (...args: any[]) => void>;
     };
+    socketManager?: typeof socketManager;
   }
 }
+
+// Exponer socketManager para debugging y testing
+window.socketManager = socketManager;
 
 new Phaser.Game(config);

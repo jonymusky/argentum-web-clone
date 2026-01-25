@@ -7,6 +7,7 @@ import { MiniMap } from '../ui/components/MiniMap';
 import { ChatBox } from '../ui/components/ChatBox';
 import { ActionButton } from '../ui/components/ActionButton';
 import { getItemDefinition, ItemDefinition } from '../config/ItemDefinitions';
+import { getStartingSpellsForClass } from '../config/SpellDefinitions';
 
 export class UIScene extends Phaser.Scene {
   // Componentes de UI
@@ -188,13 +189,18 @@ export class UIScene extends Phaser.Scene {
     });
 
     // ============ SPELL GRID (misma posición, oculto inicialmente) ============
+    // Obtener hechizos iniciales según la clase del personaje
+    const playerClass = this.registry.get('playerClass') || 'warrior';
+    const initialSpells = getStartingSpellsForClass(playerClass);
+
     this.spellGrid = new SpellGrid(this, {
       x: invX,
       y: currentY,
       cols: 5,
       rows: 4,
       slotSize: 36,
-      slotPadding: 2
+      slotPadding: 2,
+      initialSpells
     });
     this.spellGrid.setVisible(false);
 

@@ -151,6 +151,17 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
+    // Cargar posición inicial del personaje (si viene de persistencia)
+    const initialPosition = this.registry.get('initialPosition') as { x: number; y: number; mapId: number } | undefined;
+    if (initialPosition) {
+      this.playerState.x = initialPosition.x;
+      this.playerState.y = initialPosition.y;
+      this.currentMapId = initialPosition.mapId;
+      console.log(`[GameScene] Loaded saved position: (${initialPosition.x}, ${initialPosition.y}) map ${initialPosition.mapId}`);
+      // Clear the registry to avoid using it again on scene restart
+      this.registry.remove('initialPosition');
+    }
+
     // Cargar definición del mapa inicial
     const mapDef = getMapDefinition(this.currentMapId);
     if (!mapDef) {

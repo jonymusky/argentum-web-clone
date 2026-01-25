@@ -54,6 +54,7 @@ export class CharacterService {
       // Si se proporcionaron stats, usarlos
       if (stats) {
         insertData.race = stats.race;
+        insertData.class = stats.class;
         insertData.strength = stats.strength;
         insertData.agility = stats.agility;
         insertData.intelligence = stats.intelligence;
@@ -82,7 +83,7 @@ export class CharacterService {
         };
       }
 
-      console.log(`[Character] Personaje creado: ${name} (${stats?.race || 'human'})`);
+      console.log(`[Character] Personaje creado: ${name} (${stats?.race || 'human'} ${stats?.class || 'warrior'})`);
 
       return {
         success: true,

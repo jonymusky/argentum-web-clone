@@ -334,6 +334,19 @@ export class AudioManager {
         // Sonido de hechizo: tono mágico
         this.createSpellSound(audioContext, gainNode, now);
         break;
+      case 'dice_roll':
+        // Sonido de tirada de dados
+        this.createDiceRollSound(audioContext, gainNode, now);
+        break;
+      case 'dice_result':
+        // Sonido final de dados
+        this.createDiceResultSound(audioContext, gainNode, now);
+        break;
+      case 'click':
+      case 'button':
+        // Sonido de click/botón
+        this.createClickSound(audioContext, gainNode, now);
+        break;
       default:
         // Sonido genérico
         this.createNoiseHit(audioContext, gainNode, now, 0.05);
@@ -428,6 +441,63 @@ export class AudioManager {
     oscGain.connect(gain);
     osc.start(time);
     osc.stop(time + 0.4);
+  }
+
+  private createDiceRollSound(ctx: AudioContext, gain: GainNode, time: number): void {
+    // Simula el sonido de dados rodando con múltiples clicks rápidos
+    const clickCount = 8;
+    for (let i = 0; i < clickCount; i++) {
+      const clickTime = time + i * 0.04 + Math.random() * 0.02;
+      const freq = 800 + Math.random() * 400;
+
+      const osc = ctx.createOscillator();
+      osc.type = 'square';
+      osc.frequency.value = freq;
+
+      const oscGain = ctx.createGain();
+      const volume = 0.15 * (1 - i / clickCount); // Decrece
+      oscGain.gain.setValueAtTime(volume, clickTime);
+      oscGain.gain.exponentialRampToValueAtTime(0.001, clickTime + 0.03);
+
+      osc.connect(oscGain);
+      oscGain.connect(gain);
+      osc.start(clickTime);
+      osc.stop(clickTime + 0.03);
+    }
+  }
+
+  private createDiceResultSound(ctx: AudioContext, gain: GainNode, time: number): void {
+    // Sonido satisfactorio al obtener el resultado final
+    const notes = [523, 659, 784]; // C5, E5, G5 - acorde mayor
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+
+      const oscGain = ctx.createGain();
+      oscGain.gain.setValueAtTime(0.2, time);
+      oscGain.gain.exponentialRampToValueAtTime(0.01, time + 0.4);
+
+      osc.connect(oscGain);
+      oscGain.connect(gain);
+      osc.start(time);
+      osc.stop(time + 0.4);
+    });
+  }
+
+  private createClickSound(ctx: AudioContext, gain: GainNode, time: number): void {
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = 600;
+
+    const oscGain = ctx.createGain();
+    oscGain.gain.setValueAtTime(0.2, time);
+    oscGain.gain.exponentialRampToValueAtTime(0.001, time + 0.05);
+
+    osc.connect(oscGain);
+    oscGain.connect(gain);
+    osc.start(time);
+    osc.stop(time + 0.05);
   }
 
   // Configuración de volumen

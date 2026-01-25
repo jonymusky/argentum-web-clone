@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { socketManager } from '../network/SocketManager';
-import { CharacterListItem } from '../network/types';
+import { CharacterListItem, ClassType } from '../network/types';
 import {
   RaceId,
   RACES,
@@ -11,6 +11,13 @@ import {
   calculateFinalStats,
   calculateDerivedStats
 } from '../config/Races';
+import {
+  ClassId,
+  CLASS_DEFINITIONS,
+  getAllClasses,
+  calculateMaxHp,
+  calculateMaxMana
+} from '../config/Classes';
 
 export class CharacterSelectScene extends Phaser.Scene {
   private characters: CharacterListItem[] = [];
@@ -23,9 +30,11 @@ export class CharacterSelectScene extends Phaser.Scene {
 
   // Character creation state
   private selectedRace: RaceId = 'human';
+  private selectedClass: ClassId = ClassId.GUERRERO;
   private currentRolls: StatRolls | null = null;
   private finalStats: FinalStats | null = null;
   private raceButtons: Map<RaceId, Phaser.GameObjects.Container> = new Map();
+  private classButtons: Map<ClassId, Phaser.GameObjects.Container> = new Map();
   private statTexts: Map<string, Phaser.GameObjects.Text> = new Map();
   private diceTexts: Map<string, Phaser.GameObjects.Text> = new Map();
 
@@ -338,8 +347,18 @@ export class CharacterSelectScene extends Phaser.Scene {
 
         // Guardar datos en registry
         this.registry.set('playerName', character?.name || 'Unknown');
+        this.registry.set('playerClass', character?.class || 'warrior');
         this.registry.set('playerId', response.id);
         this.registry.set('initialPlayers', response.players);
+
+        // Guardar posición inicial del personaje (para persistencia)
+        if (response.x !== undefined && response.y !== undefined) {
+          this.registry.set('initialPosition', {
+            x: response.x,
+            y: response.y,
+            mapId: response.mapId || 1
+          });
+        }
 
         // Ir al juego
         this.scene.start('GameScene');
@@ -348,7 +367,8 @@ export class CharacterSelectScene extends Phaser.Scene {
       }
     } catch (error) {
       console.error('Error selecting character:', error);
-      this.showStatus('Error de conexión', '#ff4444');
+      const errorMessage = error instanceof Error ? error.message : 'Error de conexión';
+      this.showStatus(errorMessage, '#ff4444');
     } finally {
       this.isLoading = false;
     }
@@ -359,9 +379,11 @@ export class CharacterSelectScene extends Phaser.Scene {
 
     // Reset state
     this.selectedRace = 'human';
+    this.selectedClass = ClassId.GUERRERO;
     this.currentRolls = null;
     this.finalStats = null;
     this.raceButtons.clear();
+    this.classButtons.clear();
     this.statTexts.clear();
     this.diceTexts.clear();
 
@@ -371,9 +393,9 @@ export class CharacterSelectScene extends Phaser.Scene {
     // Modal container
     this.createCharacterModal = this.add.container(width / 2, height / 2);
 
-    // Modal dimensions
-    const modalWidth = 650;
-    const modalHeight = 520;
+    // Modal dimensions - wider to accommodate class selection
+    const modalWidth = 900;
+    const modalHeight = 580;
 
     // Outer border glow effect
     const outerGlow = this.add.rectangle(0, 0, modalWidth + 4, modalHeight + 4, 0x000000, 0)
@@ -454,16 +476,17 @@ export class CharacterSelectScene extends Phaser.Scene {
     document.body.appendChild(this.nameInput);
     setTimeout(() => this.nameInput?.focus(), 100);
 
-    // === PANELES IZQUIERDA Y DERECHA ===
-    const panelY = 30;
-    const leftPanelX = -modalWidth / 4 - 30;
-    const rightPanelX = modalWidth / 4 + 30;
+    // === TRES PANELES: Raza | Clase | Stats ===
+    const panelY = 40;
+    const leftPanelX = -300;
+    const centerPanelX = 0;
+    const rightPanelX = 300;
 
     // Panel izquierdo - Razas
-    const leftPanel = this.add.rectangle(leftPanelX, panelY, 260, 280, 0x0f0d0a)
+    const leftPanel = this.add.rectangle(leftPanelX, panelY, 240, 300, 0x0f0d0a)
       .setStrokeStyle(1, 0x3a3530);
 
-    const raceTitle = this.add.text(leftPanelX, panelY - 125, '📜 RAZA', {
+    const raceTitle = this.add.text(leftPanelX, panelY - 135, '📜 RAZA', {
       fontSize: '14px',
       fontFamily: 'Arial',
       color: '#c0a060',
@@ -472,18 +495,43 @@ export class CharacterSelectScene extends Phaser.Scene {
 
     this.createCharacterModal.add([leftPanel, raceTitle]);
 
-    // Race buttons - más compactos
+    // Race buttons
     RACE_LIST.forEach((race, index) => {
-      const raceBtn = this.createRaceButton(leftPanelX, panelY - 85 + index * 42, race.id);
+      const raceBtn = this.createRaceButton(leftPanelX, panelY - 95 + index * 42, race.id);
       this.createCharacterModal!.add(raceBtn);
       this.raceButtons.set(race.id, raceBtn);
     });
 
-    // Panel derecho - Stats
-    const rightPanel = this.add.rectangle(rightPanelX, panelY, 260, 280, 0x0f0d0a)
+    // Panel central - Clases
+    const centerPanel = this.add.rectangle(centerPanelX, panelY, 240, 300, 0x0f0d0a)
       .setStrokeStyle(1, 0x3a3530);
 
-    const statsTitle = this.add.text(rightPanelX, panelY - 125, '🎲 ATRIBUTOS', {
+    const classTitle = this.add.text(centerPanelX, panelY - 135, '⚔️ CLASE', {
+      fontSize: '14px',
+      fontFamily: 'Arial',
+      color: '#c0a060',
+      fontStyle: 'bold'
+    }).setOrigin(0.5);
+
+    this.createCharacterModal.add([centerPanel, classTitle]);
+
+    // Class buttons - 2 columns, 4 rows
+    const allClasses = getAllClasses();
+    allClasses.forEach((charClass, index) => {
+      const col = index % 2;
+      const row = Math.floor(index / 2);
+      const x = centerPanelX - 55 + col * 110;
+      const y = panelY - 100 + row * 50;
+      const classBtn = this.createClassButton(x, y, charClass.id);
+      this.createCharacterModal!.add(classBtn);
+      this.classButtons.set(charClass.id, classBtn);
+    });
+
+    // Panel derecho - Stats
+    const rightPanel = this.add.rectangle(rightPanelX, panelY, 240, 300, 0x0f0d0a)
+      .setStrokeStyle(1, 0x3a3530);
+
+    const statsTitle = this.add.text(rightPanelX, panelY - 135, '🎲 ATRIBUTOS', {
       fontSize: '14px',
       fontFamily: 'Arial',
       color: '#c0a060',
@@ -493,15 +541,16 @@ export class CharacterSelectScene extends Phaser.Scene {
     this.createCharacterModal.add([rightPanel, statsTitle]);
 
     // Roll dice button
-    const rollBtn = this.createDiceRollButton(rightPanelX, panelY - 90);
+    const rollBtn = this.createDiceRollButton(rightPanelX, panelY - 100);
     this.createCharacterModal.add(rollBtn);
 
     // Stats table header
-    const headerY = panelY - 55;
-    this.add.text(rightPanelX - 100, headerY, 'Stat', { fontSize: '10px', color: '#666' });
-    this.add.text(rightPanelX - 15, headerY, 'Dados', { fontSize: '10px', color: '#666' }).setOrigin(0.5);
-    this.add.text(rightPanelX + 45, headerY, 'Mod', { fontSize: '10px', color: '#666' }).setOrigin(0.5);
-    this.add.text(rightPanelX + 95, headerY, 'Total', { fontSize: '10px', color: '#666' }).setOrigin(0.5);
+    const headerY = panelY - 65;
+    const statHeaderLabel = this.add.text(rightPanelX - 95, headerY, 'Stat', { fontSize: '10px', color: '#666' });
+    const diceHeaderLabel = this.add.text(rightPanelX - 15, headerY, 'Dados', { fontSize: '10px', color: '#666' }).setOrigin(0.5);
+    const modHeaderLabel = this.add.text(rightPanelX + 40, headerY, 'Mod', { fontSize: '10px', color: '#666' }).setOrigin(0.5);
+    const totalHeaderLabel = this.add.text(rightPanelX + 85, headerY, 'Total', { fontSize: '10px', color: '#666' }).setOrigin(0.5);
+    this.createCharacterModal.add([statHeaderLabel, diceHeaderLabel, modHeaderLabel, totalHeaderLabel]);
 
     // Stats display
     const statNames = ['strength', 'agility', 'intelligence', 'charisma', 'constitution'];
@@ -509,42 +558,42 @@ export class CharacterSelectScene extends Phaser.Scene {
     const statFullNames = ['Fuerza', 'Agilidad', 'Inteligencia', 'Carisma', 'Constitución'];
 
     statNames.forEach((stat, index) => {
-      const y = panelY - 35 + index * 28;
+      const y = panelY - 45 + index * 26;
       this.createStatRow(rightPanelX, y, stat, statLabels[index], statFullNames[index]);
     });
 
-    // Derived stats (HP, Mana) - en una fila separada
-    const derivedY = panelY + 115;
-    const derivedBg = this.add.rectangle(rightPanelX, derivedY, 220, 30, 0x1a1510)
+    // Derived stats (HP, Mana)
+    const derivedY = panelY + 95;
+    const derivedBg = this.add.rectangle(rightPanelX, derivedY, 200, 30, 0x1a1510)
       .setStrokeStyle(1, 0x3a3530);
 
-    const hpIcon = this.add.text(rightPanelX - 90, derivedY, '❤️', { fontSize: '14px' }).setOrigin(0.5);
-    const hpValue = this.add.text(rightPanelX - 55, derivedY, '--', {
+    const hpIcon = this.add.text(rightPanelX - 80, derivedY, '❤️', { fontSize: '14px' }).setOrigin(0.5);
+    const hpValue = this.add.text(rightPanelX - 50, derivedY, '--', {
       fontSize: '16px', fontFamily: 'Arial', color: '#ff6666', fontStyle: 'bold'
     }).setOrigin(0.5);
     this.statTexts.set('hp', hpValue);
 
-    const manaIcon = this.add.text(rightPanelX + 30, derivedY, '💧', { fontSize: '14px' }).setOrigin(0.5);
-    const manaValue = this.add.text(rightPanelX + 65, derivedY, '--', {
+    const manaIcon = this.add.text(rightPanelX + 25, derivedY, '💧', { fontSize: '14px' }).setOrigin(0.5);
+    const manaValue = this.add.text(rightPanelX + 55, derivedY, '--', {
       fontSize: '16px', fontFamily: 'Arial', color: '#6699ff', fontStyle: 'bold'
     }).setOrigin(0.5);
     this.statTexts.set('mana', manaValue);
 
     this.createCharacterModal.add([derivedBg, hpIcon, hpValue, manaIcon, manaValue]);
 
-    // === DESCRIPCIÓN DE RAZA (abajo) ===
-    const descY = modalHeight / 2 - 80;
-    const descBg = this.add.rectangle(0, descY, modalWidth - 60, 45, 0x1a1510)
+    // === DESCRIPCIÓN DE CLASE (abajo) ===
+    const descY = modalHeight / 2 - 90;
+    const descBg = this.add.rectangle(0, descY, modalWidth - 60, 50, 0x1a1510)
       .setStrokeStyle(1, 0x3a3530);
-    const raceDesc = this.add.text(0, descY, RACES[this.selectedRace].description, {
-      fontSize: '12px',
+    const classDesc = this.add.text(0, descY, CLASS_DEFINITIONS[this.selectedClass].description, {
+      fontSize: '11px',
       fontFamily: 'Arial',
       color: '#999',
       wordWrap: { width: modalWidth - 80 },
       align: 'center'
     }).setOrigin(0.5);
-    this.createCharacterModal.add([descBg, raceDesc]);
-    this.createCharacterModal.setData('raceDesc', raceDesc);
+    this.createCharacterModal.add([descBg, classDesc]);
+    this.createCharacterModal.setData('classDesc', classDesc);
 
     // === BOTONES ===
     const btnY = modalHeight / 2 - 30;
@@ -629,6 +678,85 @@ export class CharacterSelectScene extends Phaser.Scene {
     return container;
   }
 
+  private createClassButton(x: number, y: number, classId: ClassId): Phaser.GameObjects.Container {
+    const charClass = CLASS_DEFINITIONS[classId];
+    const container = this.add.container(x, y);
+    const isSelected = this.selectedClass === classId;
+
+    // Class icons
+    const classIcons: Record<ClassId, string> = {
+      [ClassId.GUERRERO]: '⚔️',
+      [ClassId.MAGO]: '🔮',
+      [ClassId.PALADIN]: '🛡️',
+      [ClassId.CLERIGO]: '✝️',
+      [ClassId.ASESINO]: '🗡️',
+      [ClassId.BARDO]: '🎵',
+      [ClassId.DRUIDA]: '🌿',
+      [ClassId.ARQUERO]: '🏹'
+    };
+
+    const bg = this.add.rectangle(0, 0, 100, 42, isSelected ? 0x3a3020 : 0x15130f)
+      .setStrokeStyle(isSelected ? 2 : 1, isSelected ? 0xffd700 : 0x3a3530);
+
+    const icon = this.add.text(0, -8, classIcons[classId], {
+      fontSize: '16px'
+    }).setOrigin(0.5);
+
+    const name = this.add.text(0, 12, charClass.name, {
+      fontSize: '10px',
+      fontFamily: 'Arial',
+      color: isSelected ? '#ffd700' : '#aaa',
+      fontStyle: 'bold'
+    }).setOrigin(0.5);
+
+    container.add([bg, icon, name]);
+    container.setSize(100, 42);
+    container.setInteractive();
+    container.setData('bg', bg);
+    container.setData('name', name);
+    container.setData('classId', classId);
+
+    container.on('pointerover', () => {
+      if (this.selectedClass !== classId) {
+        bg.setStrokeStyle(1, 0x5a5550);
+        bg.setFillStyle(0x1f1d18);
+      }
+    });
+
+    container.on('pointerout', () => {
+      if (this.selectedClass !== classId) {
+        bg.setStrokeStyle(1, 0x3a3530);
+        bg.setFillStyle(0x15130f);
+      }
+    });
+
+    container.on('pointerdown', () => {
+      this.selectedClass = classId;
+      this.updateClassSelection();
+      this.updateStatsDisplay();
+    });
+
+    return container;
+  }
+
+  private updateClassSelection(): void {
+    this.classButtons.forEach((btn, classId) => {
+      const isSelected = this.selectedClass === classId;
+      const bg = btn.getData('bg') as Phaser.GameObjects.Rectangle;
+      const name = btn.getData('name') as Phaser.GameObjects.Text;
+
+      bg.setFillStyle(isSelected ? 0x3a3020 : 0x15130f);
+      bg.setStrokeStyle(isSelected ? 2 : 1, isSelected ? 0xffd700 : 0x3a3530);
+      name.setColor(isSelected ? '#ffd700' : '#aaa');
+    });
+
+    // Update description
+    const classDesc = this.createCharacterModal?.getData('classDesc') as Phaser.GameObjects.Text;
+    if (classDesc) {
+      classDesc.setText(CLASS_DEFINITIONS[this.selectedClass].description);
+    }
+  }
+
   private updateRaceSelection(): void {
     this.raceButtons.forEach((btn, raceId) => {
       const isSelected = this.selectedRace === raceId;
@@ -639,12 +767,6 @@ export class CharacterSelectScene extends Phaser.Scene {
       bg.setStrokeStyle(isSelected ? 2 : 1, isSelected ? 0xffd700 : 0x3a3530);
       name.setColor(isSelected ? '#ffd700' : '#aaa');
     });
-
-    // Update description
-    const raceDesc = this.createCharacterModal?.getData('raceDesc') as Phaser.GameObjects.Text;
-    if (raceDesc) {
-      raceDesc.setText(RACES[this.selectedRace].description);
-    }
   }
 
   private createDiceRollButton(x: number, y: number): Phaser.GameObjects.Container {
@@ -722,6 +844,9 @@ export class CharacterSelectScene extends Phaser.Scene {
   }
 
   private rollDiceAnimation(): void {
+    // Reproducir sonido de dados
+    this.playDiceSound();
+
     // Animación de tirada de dados
     let rollCount = 0;
     const maxRolls = 10;
@@ -741,6 +866,9 @@ export class CharacterSelectScene extends Phaser.Scene {
           this.currentRolls = rollStats();
           this.updateDiceDisplay(this.currentRolls, false);
           this.updateStatsDisplay();
+
+          // Sonido de resultado
+          this.playDiceResultSound();
         }
       },
       repeat: maxRolls - 1
@@ -765,7 +893,6 @@ export class CharacterSelectScene extends Phaser.Scene {
     if (!this.currentRolls) return;
 
     this.finalStats = calculateFinalStats(this.currentRolls, this.selectedRace);
-    const derived = calculateDerivedStats(this.finalStats);
     const modifiers = RACES[this.selectedRace].modifiers;
 
     const statKeys = ['strength', 'agility', 'intelligence', 'charisma', 'constitution'] as const;
@@ -790,11 +917,16 @@ export class CharacterSelectScene extends Phaser.Scene {
       }
     });
 
-    // HP and Mana
+    // HP and Mana based on class
+    const baseHp = 50 + this.finalStats.constitution * 3;
+    const baseMana = 20 + this.finalStats.intelligence * 2;
+    const maxHp = calculateMaxHp(this.selectedClass, 1, baseHp);
+    const maxMana = calculateMaxMana(this.selectedClass, 1, baseMana);
+
     const hpText = this.statTexts.get('hp');
     const manaText = this.statTexts.get('mana');
-    if (hpText) hpText.setText(derived.maxHp.toString());
-    if (manaText) manaText.setText(derived.maxMana.toString());
+    if (hpText) hpText.setText(maxHp.toString());
+    if (manaText) manaText.setText(maxMana.toString());
   }
 
   private createModalButton(x: number, y: number, label: string, color: number, onClick: () => void, borderColor: number = 0xffd700): Phaser.GameObjects.Container {
@@ -852,18 +984,35 @@ export class CharacterSelectScene extends Phaser.Scene {
     this.isLoading = true;
     this.showStatus('Creando personaje...', '#ffcc00');
 
-    const derived = calculateDerivedStats(this.finalStats);
+    // Calculate HP/Mana based on class
+    const baseHp = 50 + this.finalStats.constitution * 3;
+    const baseMana = 20 + this.finalStats.intelligence * 2;
+    const maxHp = calculateMaxHp(this.selectedClass, 1, baseHp);
+    const maxMana = calculateMaxMana(this.selectedClass, 1, baseMana);
+
+    // Map ClassId to class name string
+    const classNames: Record<ClassId, ClassType> = {
+      [ClassId.GUERRERO]: 'warrior',
+      [ClassId.MAGO]: 'mage',
+      [ClassId.PALADIN]: 'paladin',
+      [ClassId.CLERIGO]: 'cleric',
+      [ClassId.ASESINO]: 'assassin',
+      [ClassId.BARDO]: 'bard',
+      [ClassId.DRUIDA]: 'druid',
+      [ClassId.ARQUERO]: 'archer'
+    };
 
     try {
       const response = await socketManager.createCharacter(name, {
         race: this.selectedRace,
+        class: classNames[this.selectedClass],
         strength: this.finalStats.strength,
         agility: this.finalStats.agility,
         intelligence: this.finalStats.intelligence,
         charisma: this.finalStats.charisma,
         constitution: this.finalStats.constitution,
-        maxHp: derived.maxHp,
-        maxMana: derived.maxMana
+        maxHp,
+        maxMana
       });
 
       if (response.success && response.character) {
@@ -991,5 +1140,74 @@ export class CharacterSelectScene extends Phaser.Scene {
 
   shutdown(): void {
     this.hideCreateCharacterModal();
+  }
+
+  // === SOUND EFFECTS ===
+
+  private playDiceSound(): void {
+    try {
+      const audioContext = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
+      const gainNode = audioContext.createGain();
+      gainNode.connect(audioContext.destination);
+      gainNode.gain.value = 0.3;
+
+      const now = audioContext.currentTime;
+
+      // Simula el sonido de dados rodando
+      for (let i = 0; i < 8; i++) {
+        const clickTime = now + i * 0.04 + Math.random() * 0.02;
+        const freq = 800 + Math.random() * 400;
+
+        const osc = audioContext.createOscillator();
+        osc.type = 'square';
+        osc.frequency.value = freq;
+
+        const oscGain = audioContext.createGain();
+        const volume = 0.15 * (1 - i / 8);
+        oscGain.gain.setValueAtTime(volume, clickTime);
+        oscGain.gain.exponentialRampToValueAtTime(0.001, clickTime + 0.03);
+
+        osc.connect(oscGain);
+        oscGain.connect(gainNode);
+        osc.start(clickTime);
+        osc.stop(clickTime + 0.03);
+      }
+
+      setTimeout(() => audioContext.close(), 1000);
+    } catch {
+      // Silenciar errores de audio
+    }
+  }
+
+  private playDiceResultSound(): void {
+    try {
+      const audioContext = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
+      const gainNode = audioContext.createGain();
+      gainNode.connect(audioContext.destination);
+      gainNode.gain.value = 0.25;
+
+      const now = audioContext.currentTime;
+
+      // Acorde mayor satisfactorio (C5, E5, G5)
+      const notes = [523, 659, 784];
+      notes.forEach((freq) => {
+        const osc = audioContext.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+
+        const oscGain = audioContext.createGain();
+        oscGain.gain.setValueAtTime(0.2, now);
+        oscGain.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
+
+        osc.connect(oscGain);
+        oscGain.connect(gainNode);
+        osc.start(now);
+        osc.stop(now + 0.4);
+      });
+
+      setTimeout(() => audioContext.close(), 1000);
+    } catch {
+      // Silenciar errores de audio
+    }
   }
 }

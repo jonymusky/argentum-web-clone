@@ -270,7 +270,13 @@ class SocketManager {
         return;
       }
 
+      // Timeout de 10 segundos para evitar que la promesa quede colgada
+      const timeout = setTimeout(() => {
+        reject(new Error('Timeout: el servidor no respondió'));
+      }, 10000);
+
       this.socket.emit('character:select', { characterId, accessToken: token }, (response: JoinResponse) => {
+        clearTimeout(timeout);
         if (response.success) {
           this.playerId = response.id;
           // El nombre viene del personaje, lo obtendremos del registry
@@ -402,7 +408,16 @@ class SocketManager {
 
   // Getters
   isConnected(): boolean {
-    return this.connected;
+    // Verificar tanto el flag como el estado real del socket
+    const socketConnected = this.socket?.connected ?? false;
+    const result = this.connected && this.socket !== null && socketConnected;
+
+    // Log para debugging
+    if (!result) {
+      console.log(`[SocketManager] isConnected: flag=${this.connected}, socket=${this.socket !== null}, socket.connected=${socketConnected}`);
+    }
+
+    return result;
   }
 
   getPlayerId(): string | null {

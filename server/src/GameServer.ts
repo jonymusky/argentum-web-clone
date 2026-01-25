@@ -296,70 +296,79 @@ export class GameServer {
   private async handleCharacterSelect(
     socket: TypedSocket,
     data: CharacterSelectData,
-    callback: (response: { success: boolean; id: string; players: PlayerData[]; error?: string }) => void
+    callback: (response: { success: boolean; id: string; players: PlayerData[]; error?: string; x?: number; y?: number; mapId?: number }) => void
   ): Promise<void> {
-    const user = await authService.verifyToken(data.accessToken);
+    try {
+      const user = await authService.verifyToken(data.accessToken);
 
-    if (!user) {
-      callback({ success: false, id: '', players: [], error: 'Sesión inválida' });
-      return;
-    }
-
-    const character = await characterService.getCharacterById(data.characterId, user.id);
-
-    if (!character) {
-      callback({ success: false, id: '', players: [], error: 'Personaje no encontrado' });
-      return;
-    }
-
-    // Verificar si ya hay un jugador con este personaje
-    for (const player of this.players.values()) {
-      if (player.characterId === data.characterId) {
-        callback({ success: false, id: '', players: [], error: 'Este personaje ya está en uso' });
+      if (!user) {
+        callback({ success: false, id: '', players: [], error: 'Sesión inválida' });
         return;
       }
+
+      const character = await characterService.getCharacterById(data.characterId, user.id);
+
+      if (!character) {
+        callback({ success: false, id: '', players: [], error: 'Personaje no encontrado' });
+        return;
+      }
+
+      // Verificar si ya hay un jugador con este personaje
+      for (const player of this.players.values()) {
+        if (player.characterId === data.characterId) {
+          callback({ success: false, id: '', players: [], error: 'Este personaje ya está en uso' });
+          return;
+        }
+      }
+
+      // Crear jugador desde personaje
+      const player = Player.fromCharacter(socket.id, character);
+      this.players.set(socket.id, player);
+
+      // Guardar datos en el socket
+      socket.data.playerId = socket.id;
+      socket.data.playerName = character.name;
+      socket.data.userId = user.id;
+      socket.data.characterId = character.id;
+      socket.data.accessToken = data.accessToken;
+
+      console.log(`[Jugador] ${character.name} (${socket.id}) se unió al juego [Auth]`);
+
+      // Notificar a otros jugadores
+      socket.broadcast.emit('player:joined', player.toData());
+
+      // Mensaje de sistema
+      const systemMessage: ChatMessageData = {
+        playerId: 'system',
+        playerName: 'Sistema',
+        text: `${character.name} se ha conectado`,
+        timestamp: Date.now(),
+        type: 'system'
+      };
+      this.addChatMessage(systemMessage);
+      this.io.emit('chat:message', systemMessage);
+
+      // Enviar lista de jugadores actuales
+      const otherPlayers = Array.from(this.players.values())
+        .filter(p => p.id !== socket.id)
+        .map(p => p.toData());
+
+      // Enviar historial de chat
+      socket.emit('chat:history', this.chatHistory);
+
+      callback({
+        success: true,
+        id: socket.id,
+        players: otherPlayers,
+        // Send player's saved position for persistence
+        x: player.x,
+        y: player.y,
+        mapId: player.mapId
+      });
+    } catch (error) {
+      console.error('[CharacterSelect] Error:', error);
+      callback({ success: false, id: '', players: [], error: 'Error interno del servidor' });
     }
-
-    // Crear jugador desde personaje
-    const player = Player.fromCharacter(socket.id, character);
-    this.players.set(socket.id, player);
-
-    // Guardar datos en el socket
-    socket.data.playerId = socket.id;
-    socket.data.playerName = character.name;
-    socket.data.userId = user.id;
-    socket.data.characterId = character.id;
-    socket.data.accessToken = data.accessToken;
-
-    console.log(`[Jugador] ${character.name} (${socket.id}) se unió al juego [Auth]`);
-
-    // Notificar a otros jugadores
-    socket.broadcast.emit('player:joined', player.toData());
-
-    // Mensaje de sistema
-    const systemMessage: ChatMessageData = {
-      playerId: 'system',
-      playerName: 'Sistema',
-      text: `${character.name} se ha conectado`,
-      timestamp: Date.now(),
-      type: 'system'
-    };
-    this.addChatMessage(systemMessage);
-    this.io.emit('chat:message', systemMessage);
-
-    // Enviar lista de jugadores actuales
-    const otherPlayers = Array.from(this.players.values())
-      .filter(p => p.id !== socket.id)
-      .map(p => p.toData());
-
-    // Enviar historial de chat
-    socket.emit('chat:history', this.chatHistory);
-
-    callback({
-      success: true,
-      id: socket.id,
-      players: otherPlayers
-    });
   }
 
   private async handleCharacterDelete(

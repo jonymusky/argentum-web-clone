@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { SpellDefinition, getSpellDefinition, getElementColor, STARTING_SPELLS } from '../../config/SpellDefinitions';
+import { SpellDefinition, getSpellDefinition, getElementColor } from '../../config/SpellDefinitions';
 import { getSpellIconType } from '../../config/SpellIcons';
 
 export interface SpellGridConfig {
@@ -9,6 +9,7 @@ export interface SpellGridConfig {
   rows: number;
   slotSize: number;
   slotPadding?: number;
+  initialSpells?: number[]; // Hechizos iniciales (vacío para clases sin magia)
 }
 
 export class SpellGrid {
@@ -32,8 +33,8 @@ export class SpellGrid {
     this.container = scene.add.container(config.x, config.y);
     this.createSlots();
 
-    // Inicializar con hechizos iniciales
-    this.learnedSpells = [...STARTING_SPELLS];
+    // Inicializar con hechizos según la clase (vacío si no puede usar magia)
+    this.learnedSpells = config.initialSpells ? [...config.initialSpells] : [];
     this.refreshDisplay();
   }
 

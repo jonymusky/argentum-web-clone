@@ -49,8 +49,11 @@ export interface CharacterSelectData {
 
 export type RaceType = 'human' | 'elf' | 'dark_elf' | 'dwarf' | 'gnome';
 
+export type ClassType = 'warrior' | 'mage' | 'paladin' | 'cleric' | 'assassin' | 'bard' | 'druid' | 'archer';
+
 export interface CharacterStats {
   race: RaceType;
+  class: ClassType;
   strength: number;
   agility: number;
   intelligence: number;
@@ -222,6 +225,10 @@ export interface JoinResponse {
   id: string;
   players: PlayerData[];
   error?: string;
+  // Player's own initial position (for character persistence)
+  x?: number;
+  y?: number;
+  mapId?: number;
 }
 
 export interface MoveData {
