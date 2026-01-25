@@ -1,14 +1,17 @@
 {
   "name": "argentum-web-clone",
   "version": "0.1.0",
-  "description": "Clon web del clásico MMORPG Argentum Online usando Phaser 3",
+  "description": "Clon web del clásico MMORPG Argentum Online usando Phaser 3 y TypeScript",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "vitest",
-    "test:maps": "vitest run tests/map-definitions.test.ts"
+    "test:maps": "vitest run tests/map-definitions.test.ts",
+    "server": "pnpm --filter argentum-server dev",
+    "server:build": "pnpm --filter argentum-server build",
+    "server:start": "pnpm --filter argentum-server start"
   },
   "dependencies": {
     "phaser": "^3.90.0",
@@ -21,10 +24,28 @@
     "vitest": "^4.0.18"
   },
   "keywords": [
-    "argentum",
+    "argentum-online",
     "mmorpg",
     "phaser",
-    "game"
+    "phaser3",
+    "game",
+    "typescript",
+    "multiplayer",
+    "retro",
+    "pixel-art",
+    "websocket"
   ],
-  "license": "MIT"
+  "author": "",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jonymusky/argentum-web-clone.git"
+  },
+  "bugs": {
+    "url": "https://github.com/jonymusky/argentum-web-clone/issues"
+  },
+  "homepage": "https://github.com/jonymusky/argentum-web-clone#readme",
+  "engines": {
+    "node": ">=18.0.0"
+  }
 }
