@@ -10,6 +10,9 @@ export interface PlayerData {
   y: number;
   direction: Direction;
   mapId: number;
+  level?: number;
+  hp?: number;
+  maxHp?: number;
 }
 
 export interface ChatMessageData {
@@ -20,8 +23,76 @@ export interface ChatMessageData {
   type: ChatMessageType;
 }
 
+// ==================== AUTH TYPES ====================
+
+export interface AuthRegisterData {
+  email: string;
+  password: string;
+}
+
+export interface AuthLoginData {
+  email: string;
+  password: string;
+}
+
+export interface AuthResponse {
+  success: boolean;
+  error?: string;
+  accessToken?: string;
+  userId?: string;
+}
+
+export interface CharacterSelectData {
+  characterId: string;
+  accessToken: string;
+}
+
+export interface CharacterCreateData {
+  name: string;
+  accessToken: string;
+}
+
+export interface CharacterDeleteData {
+  characterId: string;
+  accessToken: string;
+}
+
+export interface CharacterListItem {
+  id: string;
+  name: string;
+  level: number;
+  class: string;
+  mapId: number;
+  lastLogin: string;
+}
+
+export interface CharacterCreateResponse {
+  success: boolean;
+  character?: CharacterListItem;
+  error?: string;
+}
+
+export interface CharacterDeleteResponse {
+  success: boolean;
+  error?: string;
+}
+
+// ==================== GAME EVENTS ====================
+
 // Eventos cliente -> servidor
 export interface ClientToServerEvents {
+  // Auth
+  'auth:register': (data: AuthRegisterData, callback: (response: AuthResponse) => void) => void;
+  'auth:login': (data: AuthLoginData, callback: (response: AuthResponse) => void) => void;
+  'auth:logout': () => void;
+
+  // Characters
+  'character:list': (accessToken: string, callback: (characters: CharacterListItem[]) => void) => void;
+  'character:create': (data: CharacterCreateData, callback: (response: CharacterCreateResponse) => void) => void;
+  'character:select': (data: CharacterSelectData, callback: (response: JoinResponse) => void) => void;
+  'character:delete': (data: CharacterDeleteData, callback: (response: CharacterDeleteResponse) => void) => void;
+
+  // Game (legacy guest mode)
   'player:join': (name: string, callback: (response: JoinResponse) => void) => void;
   'player:move': (data: MoveData) => void;
   'chat:send': (text: string) => void;
@@ -49,6 +120,8 @@ export interface ServerToClientEvents {
   'player:hpUpdated': (data: PlayerHpUpdateData) => void;
   'item:respawned': (data: ItemRespawnData) => void;
 }
+
+// ==================== DATA TYPES ====================
 
 export interface ItemPickupData {
   mapId: number;

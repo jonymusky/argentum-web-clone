@@ -15,8 +15,13 @@ import {
   MeleeAttackData,
   MeleeAttackedData,
   PlayerHpUpdateData,
-  ItemRespawnData
+  ItemRespawnData,
+  AuthResponse,
+  CharacterListItem,
+  CharacterCreateResponse,
+  CharacterDeleteResponse
 } from './types';
+import { authStorage } from './AuthStorage';
 
 type TypedSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
@@ -43,6 +48,10 @@ class SocketManager {
   private playerName: string | null = null;
   private connected = false;
   private callbacks: SocketCallbacks = {};
+
+  // Auth state
+  private accessToken: string | null = null;
+  private userId: string | null = null;
 
   // Throttle para movimiento
   private lastMoveTime = 0;
@@ -144,6 +153,169 @@ class SocketManager {
     });
   }
 
+  // ==================== AUTH METHODS ====================
+
+  /**
+   * Registrar nuevo usuario
+   */
+  register(email: string, password: string): Promise<AuthResponse> {
+    return new Promise((resolve, reject) => {
+      if (!this.socket || !this.connected) {
+        reject(new Error('No conectado al servidor'));
+        return;
+      }
+
+      this.socket.emit('auth:register', { email, password }, (response: AuthResponse) => {
+        if (response.success && response.accessToken && response.userId) {
+          this.accessToken = response.accessToken;
+          this.userId = response.userId;
+          authStorage.saveAuth(response.accessToken, response.userId);
+        }
+        resolve(response);
+      });
+    });
+  }
+
+  /**
+   * Iniciar sesión
+   */
+  login(email: string, password: string): Promise<AuthResponse> {
+    return new Promise((resolve, reject) => {
+      if (!this.socket || !this.connected) {
+        reject(new Error('No conectado al servidor'));
+        return;
+      }
+
+      this.socket.emit('auth:login', { email, password }, (response: AuthResponse) => {
+        if (response.success && response.accessToken && response.userId) {
+          this.accessToken = response.accessToken;
+          this.userId = response.userId;
+          authStorage.saveAuth(response.accessToken, response.userId);
+        }
+        resolve(response);
+      });
+    });
+  }
+
+  /**
+   * Cerrar sesión
+   */
+  logout(): void {
+    if (this.socket && this.connected) {
+      this.socket.emit('auth:logout');
+    }
+    this.accessToken = null;
+    this.userId = null;
+    authStorage.clearAuth();
+  }
+
+  /**
+   * Obtener lista de personajes
+   */
+  getCharacterList(): Promise<CharacterListItem[]> {
+    return new Promise((resolve, reject) => {
+      if (!this.socket || !this.connected) {
+        reject(new Error('No conectado al servidor'));
+        return;
+      }
+
+      const token = this.accessToken || authStorage.getAccessToken();
+      if (!token) {
+        resolve([]);
+        return;
+      }
+
+      this.socket.emit('character:list', token, (characters: CharacterListItem[]) => {
+        resolve(characters);
+      });
+    });
+  }
+
+  /**
+   * Crear nuevo personaje
+   */
+  createCharacter(name: string): Promise<CharacterCreateResponse> {
+    return new Promise((resolve, reject) => {
+      if (!this.socket || !this.connected) {
+        reject(new Error('No conectado al servidor'));
+        return;
+      }
+
+      const token = this.accessToken || authStorage.getAccessToken();
+      if (!token) {
+        resolve({ success: false, error: 'No autenticado' });
+        return;
+      }
+
+      this.socket.emit('character:create', { name, accessToken: token }, (response: CharacterCreateResponse) => {
+        resolve(response);
+      });
+    });
+  }
+
+  /**
+   * Seleccionar personaje y entrar al juego
+   */
+  selectCharacter(characterId: string): Promise<JoinResponse> {
+    return new Promise((resolve, reject) => {
+      if (!this.socket || !this.connected) {
+        reject(new Error('No conectado al servidor'));
+        return;
+      }
+
+      const token = this.accessToken || authStorage.getAccessToken();
+      if (!token) {
+        reject(new Error('No autenticado'));
+        return;
+      }
+
+      this.socket.emit('character:select', { characterId, accessToken: token }, (response: JoinResponse) => {
+        if (response.success) {
+          this.playerId = response.id;
+          // El nombre viene del personaje, lo obtendremos del registry
+        }
+        resolve(response);
+      });
+    });
+  }
+
+  /**
+   * Eliminar personaje
+   */
+  deleteCharacter(characterId: string): Promise<CharacterDeleteResponse> {
+    return new Promise((resolve, reject) => {
+      if (!this.socket || !this.connected) {
+        reject(new Error('No conectado al servidor'));
+        return;
+      }
+
+      const token = this.accessToken || authStorage.getAccessToken();
+      if (!token) {
+        resolve({ success: false, error: 'No autenticado' });
+        return;
+      }
+
+      this.socket.emit('character:delete', { characterId, accessToken: token }, (response: CharacterDeleteResponse) => {
+        resolve(response);
+      });
+    });
+  }
+
+  /**
+   * Restaurar sesión desde localStorage
+   */
+  restoreSession(): boolean {
+    const stored = authStorage.getAuth();
+    if (stored) {
+      this.accessToken = stored.accessToken;
+      this.userId = stored.userId;
+      return true;
+    }
+    return false;
+  }
+
+  // ==================== GAME METHODS ====================
+
   join(name: string): Promise<JoinResponse> {
     return new Promise((resolve, reject) => {
       if (!this.socket || !this.connected) {
@@ -238,6 +410,14 @@ class SocketManager {
 
   getPlayerName(): string | null {
     return this.playerName;
+  }
+
+  isAuthenticated(): boolean {
+    return !!(this.accessToken || authStorage.getAccessToken());
+  }
+
+  getUserId(): string | null {
+    return this.userId;
   }
 
   // Callback setters

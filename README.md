@@ -21,6 +21,8 @@ Un clon web del clásico MMORPG argentino **Argentum Online**, construido con te
 - **Mundo de juego** - Mapa con tiles, decoraciones y zonas transitables
 - **Personaje jugador** - Movimiento con WASD/flechas, animaciones
 - **Multiplayer en tiempo real** - WebSocket con Socket.IO
+- **Sistema de autenticación** - Login/registro con email y password
+- **Persistencia de personajes** - Guardado automático en Supabase
 - **NPCs** - Personajes no jugadores con nombres
 - **Sistema de chat** - Mensajes con colores y tipos
 - **UI completa estilo Argentum**:
@@ -43,39 +45,57 @@ Un clon web del clásico MMORPG argentino **Argentum Online**, construido con te
 
 ## Quick Start
 
-### Requisitos
-
-- Node.js 18+
-- pnpm (`npm install -g pnpm`)
-
-### Instalación
+### Modo Guest (sin base de datos)
 
 ```bash
-# Clonar el repositorio
+# Clonar e instalar
 git clone https://github.com/jonymusky/argentum-web-clone.git
 cd argentum-web-clone
-
-# Instalar dependencias
 pnpm install
 
-# Iniciar el cliente (puerto 5173)
+# Iniciar cliente y servidor
 pnpm dev
-
-# En otra terminal, iniciar el servidor (puerto 3000)
-pnpm server
 ```
 
 Abrí http://localhost:5173 en tu navegador.
+
+### Modo Completo (con persistencia)
+
+Requiere Docker para Supabase local.
+
+```bash
+# Instalar dependencias
+pnpm install
+
+# Iniciar Supabase local (requiere Docker)
+pnpm db:start
+
+# Configurar variables de entorno
+./scripts/setup-env.sh
+
+# Iniciar todo (cliente + servidor + Supabase)
+pnpm dev:all
+```
+
+Servicios disponibles:
+- **Juego**: http://localhost:5173
+- **Supabase Studio**: http://127.0.0.1:54323
+- **Inbucket (emails)**: http://127.0.0.1:54324
 
 ## Scripts Disponibles
 
 | Comando | Descripción |
 |---------|-------------|
-| `pnpm dev` | Inicia el cliente en modo desarrollo |
-| `pnpm server` | Inicia el servidor WebSocket |
-| `pnpm build` | Build de producción del cliente |
-| `pnpm test` | Ejecuta tests en modo watch |
+| `pnpm dev` | Inicia cliente y servidor |
+| `pnpm dev:client` | Solo el cliente |
+| `pnpm dev:all` | Cliente + servidor + Supabase |
+| `pnpm server` | Solo el servidor |
+| `pnpm build` | Build de producción |
+| `pnpm test` | Ejecuta tests |
 | `pnpm test:maps` | Valida definiciones de mapas |
+| `pnpm db:start` | Inicia Supabase local |
+| `pnpm db:stop` | Detiene Supabase local |
+| `pnpm db:reset` | Resetea la base de datos |
 
 ## Tech Stack
 
@@ -85,6 +105,7 @@ Abrí http://localhost:5173 en tu navegador.
 | [TypeScript](https://www.typescriptlang.org/) | Tipado estático |
 | [Vite](https://vitejs.dev/) | Bundler y dev server |
 | [Socket.IO](https://socket.io/) | WebSocket para multiplayer |
+| [Supabase](https://supabase.com/) | Auth y base de datos |
 | [Vitest](https://vitest.dev/) | Testing |
 | [Playwright](https://playwright.dev/) | Tests E2E |
 
@@ -100,12 +121,33 @@ argentum-web-clone/
 │   ├── network/         # Cliente WebSocket
 │   └── main.ts          # Entry point
 ├── server/
-│   └── src/             # Servidor WebSocket
+│   └── src/
+│       ├── services/    # AuthService, CharacterService
+│       ├── config/      # Configuración de Supabase
+│       └── types/       # Tipos de TypeScript
+├── supabase/
+│   └── migrations/      # Migraciones de base de datos
 ├── public/
 │   └── assets/          # Assets del juego
 ├── tests/               # Tests unitarios y E2E
 └── docs/                # Documentación adicional
 ```
+
+## Arquitectura
+
+```
+┌─────────────┐     ┌─────────────┐     ┌─────────────┐
+│   Cliente   │────▶│  WebSocket  │────▶│   Supabase  │
+│   (Phaser)  │     │   Server    │     │  (Auth+DB)  │
+└─────────────┘     └─────────────┘     └─────────────┘
+      │                   │
+      │    Socket.IO      │   Persistencia cada 30s
+      │   (tiempo real)   │   + al desconectarse
+      └───────────────────┘
+```
+
+- **Socket.IO**: Movimiento, combate, chat (baja latencia)
+- **Supabase**: Auth, personajes, inventario (persistencia)
 
 ## Desarrollo
 
@@ -121,6 +163,30 @@ argentum-web-clone/
 - Commits en español
 - Ver [CLAUDE.md](./CLAUDE.md) para documentación técnica detallada
 
+## Deploy
+
+### Frontend (Vercel)
+
+```bash
+pnpm build
+# Deploy dist/ a Vercel
+```
+
+### Backend (Railway)
+
+1. Conectar repositorio a Railway
+2. Configurar variables de entorno:
+   - `SUPABASE_URL`
+   - `SUPABASE_ANON_KEY`
+   - `SUPABASE_SERVICE_KEY`
+3. Deploy automático con cada push
+
+### Base de datos (Supabase Cloud)
+
+1. Crear proyecto en [supabase.com](https://supabase.com)
+2. Ejecutar migraciones: `supabase db push`
+3. Copiar las keys al servidor
+
 ## Contribuir
 
 Las contribuciones son bienvenidas. Por favor leé [CONTRIBUTING.md](./CONTRIBUTING.md) antes de enviar un PR.
@@ -130,6 +196,7 @@ Las contribuciones son bienvenidas. Por favor leé [CONTRIBUTING.md](./CONTRIBUT
 - [Argentum Online Original](https://www.argentumonline.org/)
 - [Assets Originales](https://github.com/ao-org/Recursos)
 - [Documentación de Phaser 3](https://phaser.io/docs)
+- [Documentación de Supabase](https://supabase.com/docs)
 
 ## Licencia
 

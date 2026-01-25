@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { BootScene } from './scenes/BootScene';
+import { AuthScene } from './scenes/AuthScene';
+import { CharacterSelectScene } from './scenes/CharacterSelectScene';
 import { LoginScene } from './scenes/LoginScene';
 import { GameScene } from './scenes/GameScene';
 import { UIScene } from './scenes/UIScene';
@@ -23,7 +25,7 @@ const config: Phaser.Types.Core.GameConfig = {
       debug: false
     }
   },
-  scene: [BootScene, LoginScene, GameScene, UIScene]
+  scene: [BootScene, AuthScene, CharacterSelectScene, LoginScene, GameScene, UIScene]
 };
 
 // Exponer test seam para testing

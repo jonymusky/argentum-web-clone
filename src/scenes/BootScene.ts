@@ -71,8 +71,8 @@ export class BootScene extends Phaser.Scene {
     this.createEnemySprites();
     this.createItemAndSpellIcons();
 
-    // Transicionar a LoginScene
-    this.scene.start('LoginScene');
+    // Transicionar a AuthScene (login/registro con persistencia)
+    this.scene.start('AuthScene');
   }
 
   private createTileTextures(): void {

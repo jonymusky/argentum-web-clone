@@ -1,6 +1,8 @@
 import { Server, Socket } from 'socket.io';
 import { createServer, Server as HttpServer } from 'http';
 import { Player } from './Player.js';
+import { authService } from './services/AuthService.js';
+import { characterService } from './services/CharacterService.js';
 import {
   ClientToServerEvents,
   ServerToClientEvents,
@@ -15,7 +17,12 @@ import {
   EnemyDeathData,
   MeleeAttackData,
   PlayerHpUpdateData,
-  ItemRespawnData
+  ItemRespawnData,
+  AuthRegisterData,
+  AuthLoginData,
+  CharacterSelectData,
+  CharacterCreateData,
+  CharacterListItem
 } from './types.js';
 
 type TypedServer = Server<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
@@ -28,17 +35,25 @@ export class GameServer {
   private chatHistory: ChatMessageData[] = [];
   private readonly MAX_CHAT_HISTORY = 50;
   private readonly PORT: number;
+  private readonly SAVE_INTERVAL = 30000; // 30 segundos
+  private saveTimer: NodeJS.Timeout | null = null;
+  private isSupabaseEnabled: boolean = false;
 
   constructor(port: number = 3000) {
     this.PORT = port;
     this.httpServer = createServer();
+    // CORS: usar variable de entorno en producción, * solo para desarrollo
+    const corsOrigin = process.env.CORS_ORIGIN || '*';
     this.io = new Server(this.httpServer, {
       cors: {
-        origin: '*',
+        origin: corsOrigin,
         methods: ['GET', 'POST']
       },
       transports: ['websocket', 'polling']
     });
+
+    // Verificar si Supabase está configurado
+    this.isSupabaseEnabled = !!(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_KEY);
 
     this.setupEventHandlers();
   }
@@ -47,6 +62,38 @@ export class GameServer {
     this.io.on('connection', (socket: TypedSocket) => {
       console.log(`[Conexión] Socket conectado: ${socket.id}`);
 
+      // Auth handlers (solo si Supabase está habilitado)
+      if (this.isSupabaseEnabled) {
+        socket.on('auth:register', (data, callback) => {
+          this.handleRegister(socket, data, callback);
+        });
+
+        socket.on('auth:login', (data, callback) => {
+          this.handleLogin(socket, data, callback);
+        });
+
+        socket.on('auth:logout', () => {
+          this.handleLogout(socket);
+        });
+
+        socket.on('character:list', (accessToken, callback) => {
+          this.handleCharacterList(socket, accessToken, callback);
+        });
+
+        socket.on('character:create', (data, callback) => {
+          this.handleCharacterCreate(socket, data, callback);
+        });
+
+        socket.on('character:select', (data, callback) => {
+          this.handleCharacterSelect(socket, data, callback);
+        });
+
+        socket.on('character:delete', (data, callback) => {
+          this.handleCharacterDelete(socket, data, callback);
+        });
+      }
+
+      // Game handlers (siempre disponibles)
       socket.on('player:join', (name: string, callback) => {
         this.handlePlayerJoin(socket, name, callback);
       });
@@ -93,6 +140,248 @@ export class GameServer {
     });
   }
 
+  // ==================== AUTH HANDLERS ====================
+
+  private async handleRegister(
+    socket: TypedSocket,
+    data: AuthRegisterData,
+    callback: (response: { success: boolean; error?: string; accessToken?: string; userId?: string }) => void
+  ): Promise<void> {
+    const { email, password } = data;
+
+    // Validaciones básicas
+    if (!email || !password) {
+      callback({ success: false, error: 'Email y contraseña son requeridos' });
+      return;
+    }
+
+    if (password.length < 6) {
+      callback({ success: false, error: 'La contraseña debe tener al menos 6 caracteres' });
+      return;
+    }
+
+    const result = await authService.register(email, password);
+
+    if (result.success && result.user) {
+      // Auto-login después del registro
+      const loginResult = await authService.login(email, password);
+      if (loginResult.success) {
+        callback({
+          success: true,
+          accessToken: loginResult.accessToken,
+          userId: loginResult.user?.id
+        });
+        return;
+      }
+    }
+
+    callback({
+      success: result.success,
+      error: result.error
+    });
+  }
+
+  private async handleLogin(
+    socket: TypedSocket,
+    data: AuthLoginData,
+    callback: (response: { success: boolean; error?: string; accessToken?: string; userId?: string }) => void
+  ): Promise<void> {
+    const { email, password } = data;
+
+    if (!email || !password) {
+      callback({ success: false, error: 'Email y contraseña son requeridos' });
+      return;
+    }
+
+    const result = await authService.login(email, password);
+
+    if (result.success && result.user) {
+      socket.data.userId = result.user.id;
+      socket.data.accessToken = result.accessToken;
+
+      callback({
+        success: true,
+        accessToken: result.accessToken,
+        userId: result.user.id
+      });
+    } else {
+      callback({
+        success: false,
+        error: result.error
+      });
+    }
+  }
+
+  private handleLogout(socket: TypedSocket): void {
+    if (socket.data.accessToken) {
+      authService.logout(socket.data.accessToken);
+    }
+    socket.data.userId = undefined;
+    socket.data.accessToken = undefined;
+    socket.data.characterId = undefined;
+  }
+
+  private async handleCharacterList(
+    socket: TypedSocket,
+    accessToken: string,
+    callback: (characters: CharacterListItem[]) => void
+  ): Promise<void> {
+    const user = await authService.verifyToken(accessToken);
+
+    if (!user) {
+      callback([]);
+      return;
+    }
+
+    const characters = await characterService.getCharactersByUser(user.id);
+
+    callback(characters.map(c => ({
+      id: c.id,
+      name: c.name,
+      level: c.level,
+      class: c.class,
+      mapId: c.map_id,
+      lastLogin: c.last_login
+    })));
+  }
+
+  private async handleCharacterCreate(
+    socket: TypedSocket,
+    data: CharacterCreateData,
+    callback: (response: { success: boolean; character?: CharacterListItem; error?: string }) => void
+  ): Promise<void> {
+    const user = await authService.verifyToken(data.accessToken);
+
+    if (!user) {
+      callback({ success: false, error: 'Sesión inválida' });
+      return;
+    }
+
+    // Validar nombre
+    const name = data.name.trim();
+    if (name.length < 3 || name.length > 15) {
+      callback({ success: false, error: 'El nombre debe tener entre 3 y 15 caracteres' });
+      return;
+    }
+
+    if (!/^[a-zA-Z0-9]+$/.test(name)) {
+      callback({ success: false, error: 'El nombre solo puede contener letras y números' });
+      return;
+    }
+
+    const result = await characterService.createCharacter(user.id, name);
+
+    if (result.success && result.character) {
+      callback({
+        success: true,
+        character: {
+          id: result.character.id,
+          name: result.character.name,
+          level: result.character.level,
+          class: result.character.class,
+          mapId: result.character.map_id,
+          lastLogin: result.character.last_login
+        }
+      });
+    } else {
+      callback({
+        success: false,
+        error: result.error
+      });
+    }
+  }
+
+  private async handleCharacterSelect(
+    socket: TypedSocket,
+    data: CharacterSelectData,
+    callback: (response: { success: boolean; id: string; players: PlayerData[]; error?: string }) => void
+  ): Promise<void> {
+    const user = await authService.verifyToken(data.accessToken);
+
+    if (!user) {
+      callback({ success: false, id: '', players: [], error: 'Sesión inválida' });
+      return;
+    }
+
+    const character = await characterService.getCharacterById(data.characterId, user.id);
+
+    if (!character) {
+      callback({ success: false, id: '', players: [], error: 'Personaje no encontrado' });
+      return;
+    }
+
+    // Verificar si ya hay un jugador con este personaje
+    for (const player of this.players.values()) {
+      if (player.characterId === data.characterId) {
+        callback({ success: false, id: '', players: [], error: 'Este personaje ya está en uso' });
+        return;
+      }
+    }
+
+    // Crear jugador desde personaje
+    const player = Player.fromCharacter(socket.id, character);
+    this.players.set(socket.id, player);
+
+    // Guardar datos en el socket
+    socket.data.playerId = socket.id;
+    socket.data.playerName = character.name;
+    socket.data.userId = user.id;
+    socket.data.characterId = character.id;
+    socket.data.accessToken = data.accessToken;
+
+    console.log(`[Jugador] ${character.name} (${socket.id}) se unió al juego [Auth]`);
+
+    // Notificar a otros jugadores
+    socket.broadcast.emit('player:joined', player.toData());
+
+    // Mensaje de sistema
+    const systemMessage: ChatMessageData = {
+      playerId: 'system',
+      playerName: 'Sistema',
+      text: `${character.name} se ha conectado`,
+      timestamp: Date.now(),
+      type: 'system'
+    };
+    this.addChatMessage(systemMessage);
+    this.io.emit('chat:message', systemMessage);
+
+    // Enviar lista de jugadores actuales
+    const otherPlayers = Array.from(this.players.values())
+      .filter(p => p.id !== socket.id)
+      .map(p => p.toData());
+
+    // Enviar historial de chat
+    socket.emit('chat:history', this.chatHistory);
+
+    callback({
+      success: true,
+      id: socket.id,
+      players: otherPlayers
+    });
+  }
+
+  private async handleCharacterDelete(
+    socket: TypedSocket,
+    data: { characterId: string; accessToken: string },
+    callback: (response: { success: boolean; error?: string }) => void
+  ): Promise<void> {
+    const user = await authService.verifyToken(data.accessToken);
+
+    if (!user) {
+      callback({ success: false, error: 'Sesión inválida' });
+      return;
+    }
+
+    const success = await characterService.deleteCharacter(data.characterId, user.id);
+
+    callback({
+      success,
+      error: success ? undefined : 'No se pudo eliminar el personaje'
+    });
+  }
+
+  // ==================== GAME HANDLERS ====================
+
   private handlePlayerJoin(
     socket: TypedSocket,
     name: string,
@@ -113,7 +402,7 @@ export class GameServer {
       }
     }
 
-    // Crear jugador
+    // Crear jugador (modo guest)
     const player = new Player(socket.id, trimmedName);
     this.players.set(socket.id, player);
 
@@ -121,7 +410,7 @@ export class GameServer {
     socket.data.playerId = socket.id;
     socket.data.playerName = trimmedName;
 
-    console.log(`[Jugador] ${trimmedName} (${socket.id}) se unió al juego`);
+    console.log(`[Jugador] ${trimmedName} (${socket.id}) se unió al juego [Guest]`);
 
     // Notificar a otros jugadores
     socket.broadcast.emit('player:joined', player.toData());
@@ -269,6 +558,9 @@ export class GameServer {
     const player = this.players.get(socket.id);
     if (!player) return;
 
+    // Actualizar stats del jugador
+    player.updateStats(data.hp);
+
     // Broadcast a otros jugadores
     socket.broadcast.emit('player:hpUpdated', {
       playerId: socket.id,
@@ -285,7 +577,7 @@ export class GameServer {
     console.log(`[Item] Respawn en mapa ${data.mapId} (${data.x}, ${data.y})`);
   }
 
-  private handleDisconnect(socket: TypedSocket): void {
+  private async handleDisconnect(socket: TypedSocket): Promise<void> {
     const player = this.players.get(socket.id);
     if (!player) {
       console.log(`[Desconexión] Socket desconocido: ${socket.id}`);
@@ -293,6 +585,12 @@ export class GameServer {
     }
 
     console.log(`[Desconexión] ${player.name} (${socket.id}) se desconectó`);
+
+    // Guardar personaje si es persistente
+    if (player.isPersistent() && player.characterId) {
+      console.log(`[Save] Guardando personaje ${player.name}...`);
+      await characterService.saveCharacter(player.characterId, player.toSaveData());
+    }
 
     // Mensaje de sistema
     const systemMessage: ChatMessageData = {
@@ -319,6 +617,49 @@ export class GameServer {
     }
   }
 
+  // ==================== PERSISTENCE ====================
+
+  private startAutoSave(): void {
+    if (!this.isSupabaseEnabled) return;
+
+    this.saveTimer = setInterval(async () => {
+      await this.saveAllPlayers();
+    }, this.SAVE_INTERVAL);
+
+    console.log(`[AutoSave] Iniciado (cada ${this.SAVE_INTERVAL / 1000}s)`);
+  }
+
+  private async saveAllPlayers(): Promise<void> {
+    const persistentPlayers = Array.from(this.players.values())
+      .filter(p => p.isPersistent() && p.isDirty());
+
+    if (persistentPlayers.length === 0) return;
+
+    console.log(`[AutoSave] Guardando ${persistentPlayers.length} jugadores...`);
+
+    for (const player of persistentPlayers) {
+      if (player.characterId) {
+        const success = await characterService.saveCharacter(
+          player.characterId,
+          player.toSaveData()
+        );
+
+        if (success) {
+          player.markSaved();
+        }
+      }
+    }
+  }
+
+  private stopAutoSave(): void {
+    if (this.saveTimer) {
+      clearInterval(this.saveTimer);
+      this.saveTimer = null;
+    }
+  }
+
+  // ==================== SERVER ====================
+
   start(): void {
     this.httpServer.listen(this.PORT, () => {
       console.log('╔════════════════════════════════════════════╗');
@@ -326,8 +667,23 @@ export class GameServer {
       console.log('╠════════════════════════════════════════════╣');
       console.log(`║  Puerto: ${this.PORT}                              ║`);
       console.log(`║  URL: http://localhost:${this.PORT}                ║`);
+      console.log(`║  Auth: ${this.isSupabaseEnabled ? 'HABILITADO' : 'DESHABILITADO (modo guest)'}          ║`);
       console.log('╚════════════════════════════════════════════╝');
+
+      this.startAutoSave();
     });
+  }
+
+  async stop(): Promise<void> {
+    console.log('[Server] Deteniendo servidor...');
+
+    this.stopAutoSave();
+
+    // Guardar todos los jugadores antes de cerrar
+    await this.saveAllPlayers();
+
+    this.io.close();
+    this.httpServer.close();
   }
 
   getPlayerCount(): number {

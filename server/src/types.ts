@@ -7,6 +7,47 @@ export interface PlayerData {
   y: number;
   direction: Direction;
   mapId: number;
+  // Stats opcionales para mostrar a otros jugadores
+  level?: number;
+  hp?: number;
+  maxHp?: number;
+}
+
+// Auth types
+export interface AuthRegisterData {
+  email: string;
+  password: string;
+}
+
+export interface AuthLoginData {
+  email: string;
+  password: string;
+}
+
+export interface AuthResponse {
+  success: boolean;
+  error?: string;
+  accessToken?: string;
+  userId?: string;
+}
+
+export interface CharacterSelectData {
+  characterId: string;
+  accessToken: string;
+}
+
+export interface CharacterCreateData {
+  name: string;
+  accessToken: string;
+}
+
+export interface CharacterListItem {
+  id: string;
+  name: string;
+  level: number;
+  class: string;
+  mapId: number;
+  lastLogin: string;
 }
 
 export type Direction = 'north' | 'south' | 'east' | 'west';
@@ -23,6 +64,18 @@ export type ChatMessageType = 'normal' | 'system' | 'whisper' | 'global';
 
 // Eventos cliente -> servidor
 export interface ClientToServerEvents {
+  // Auth
+  'auth:register': (data: AuthRegisterData, callback: (response: AuthResponse) => void) => void;
+  'auth:login': (data: AuthLoginData, callback: (response: AuthResponse) => void) => void;
+  'auth:logout': () => void;
+
+  // Characters
+  'character:list': (accessToken: string, callback: (characters: CharacterListItem[]) => void) => void;
+  'character:create': (data: CharacterCreateData, callback: (response: { success: boolean; character?: CharacterListItem; error?: string }) => void) => void;
+  'character:select': (data: CharacterSelectData, callback: (response: JoinResponse) => void) => void;
+  'character:delete': (data: { characterId: string; accessToken: string }, callback: (response: { success: boolean; error?: string }) => void) => void;
+
+  // Game (legacy support para modo sin auth)
   'player:join': (name: string, callback: (response: JoinResponse) => void) => void;
   'player:move': (data: MoveData) => void;
   'chat:send': (text: string) => void;
@@ -160,4 +213,8 @@ export interface InterServerEvents {
 export interface SocketData {
   playerId: string;
   playerName: string;
+  // Auth data
+  userId?: string;
+  characterId?: string;
+  accessToken?: string;
 }

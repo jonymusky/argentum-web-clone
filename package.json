@@ -4,14 +4,21 @@
   "description": "Clon web del clásico MMORPG Argentum Online usando Phaser 3 y TypeScript",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "concurrently -n client,server -c blue,green \"vite\" \"pnpm server\"",
+    "dev:client": "vite",
+    "dev:all": "concurrently -n client,server,supabase -c blue,green,magenta \"vite\" \"pnpm server\" \"supabase start\"",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "vitest",
     "test:maps": "vitest run tests/map-definitions.test.ts",
     "server": "pnpm --filter argentum-server dev",
     "server:build": "pnpm --filter argentum-server build",
-    "server:start": "pnpm --filter argentum-server start"
+    "server:start": "pnpm --filter argentum-server start",
+    "db:start": "supabase start",
+    "db:stop": "supabase stop",
+    "db:reset": "supabase db reset",
+    "db:migrate": "supabase migration up",
+    "db:studio": "echo 'Supabase Studio: http://127.0.0.1:54323'"
   },
   "dependencies": {
     "phaser": "^3.90.0",
@@ -19,6 +26,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.58.0",
+    "concurrently": "^9.2.1",
     "typescript": "^5.9.3",
     "vite": "^7.3.1",
     "vitest": "^4.0.18"
