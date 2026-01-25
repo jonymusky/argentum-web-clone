@@ -240,6 +240,7 @@ export class GameServer {
       name: c.name,
       level: c.level,
       class: c.class,
+      race: (c.race || 'human') as 'human' | 'elf' | 'dark_elf' | 'dwarf' | 'gnome',
       mapId: c.map_id,
       lastLogin: c.last_login
     })));
@@ -269,7 +270,7 @@ export class GameServer {
       return;
     }
 
-    const result = await characterService.createCharacter(user.id, name);
+    const result = await characterService.createCharacter(user.id, name, data.stats);
 
     if (result.success && result.character) {
       callback({
@@ -279,6 +280,7 @@ export class GameServer {
           name: result.character.name,
           level: result.character.level,
           class: result.character.class,
+          race: (result.character.race || 'human') as 'human' | 'elf' | 'dark_elf' | 'dwarf' | 'gnome',
           mapId: result.character.map_id,
           lastLogin: result.character.last_login
         }

@@ -1,6 +1,16 @@
 import Phaser from 'phaser';
 import { socketManager } from '../network/SocketManager';
 import { CharacterListItem } from '../network/types';
+import {
+  RaceId,
+  RACES,
+  RACE_LIST,
+  StatRolls,
+  FinalStats,
+  rollStats,
+  calculateFinalStats,
+  calculateDerivedStats
+} from '../config/Races';
 
 export class CharacterSelectScene extends Phaser.Scene {
   private characters: CharacterListItem[] = [];
@@ -10,6 +20,14 @@ export class CharacterSelectScene extends Phaser.Scene {
   private createCharacterModal: Phaser.GameObjects.Container | null = null;
   private nameInput: HTMLInputElement | null = null;
   private isLoading = false;
+
+  // Character creation state
+  private selectedRace: RaceId = 'human';
+  private currentRolls: StatRolls | null = null;
+  private finalStats: FinalStats | null = null;
+  private raceButtons: Map<RaceId, Phaser.GameObjects.Container> = new Map();
+  private statTexts: Map<string, Phaser.GameObjects.Text> = new Map();
+  private diceTexts: Map<string, Phaser.GameObjects.Text> = new Map();
 
   constructor() {
     super({ key: 'CharacterSelectScene' });
@@ -339,103 +357,459 @@ export class CharacterSelectScene extends Phaser.Scene {
   private showCreateCharacterModal(): void {
     const { width, height } = this.scale;
 
+    // Reset state
+    this.selectedRace = 'human';
+    this.currentRolls = null;
+    this.finalStats = null;
+    this.raceButtons.clear();
+    this.statTexts.clear();
+    this.diceTexts.clear();
+
     // Overlay
-    const overlay = this.add.rectangle(width / 2, height / 2, width, height, 0x000000, 0.7);
+    const overlay = this.add.rectangle(width / 2, height / 2, width, height, 0x000000, 0.85);
 
     // Modal container
     this.createCharacterModal = this.add.container(width / 2, height / 2);
 
-    // Modal background
-    const modalBg = this.add.rectangle(0, 0, 350, 250, 0x1a1a1a)
+    // Modal dimensions
+    const modalWidth = 650;
+    const modalHeight = 520;
+
+    // Outer border glow effect
+    const outerGlow = this.add.rectangle(0, 0, modalWidth + 4, modalHeight + 4, 0x000000, 0)
+      .setStrokeStyle(4, 0x8B6914, 0.5);
+
+    // Modal background with gradient effect
+    const modalBg = this.add.rectangle(0, 0, modalWidth, modalHeight, 0x12100D)
       .setStrokeStyle(2, 0xffd700);
 
-    // Title
-    const title = this.add.text(0, -90, 'Crear Personaje', {
+    // Inner panel effect
+    const innerPanel = this.add.rectangle(0, 0, modalWidth - 20, modalHeight - 20, 0x1a1714)
+      .setStrokeStyle(1, 0x3a3530);
+
+    // Title bar
+    const titleBar = this.add.rectangle(0, -modalHeight / 2 + 35, modalWidth - 40, 50, 0x2a2520)
+      .setStrokeStyle(1, 0x4a4540);
+
+    const title = this.add.text(0, -modalHeight / 2 + 35, '⚔ CREAR PERSONAJE ⚔', {
       fontSize: '24px',
       fontFamily: 'Georgia, serif',
-      color: '#ffd700'
-    }).setOrigin(0.5);
-
-    // Label
-    const label = this.add.text(-140, -40, 'Nombre:', {
-      fontSize: '14px',
-      fontFamily: 'Arial',
-      color: '#aaaaaa'
-    });
-
-    this.createCharacterModal.add([overlay, modalBg, title, label]);
-
-    // HTML Input
-    this.nameInput = document.createElement('input');
-    this.nameInput.type = 'text';
-    this.nameInput.placeholder = 'Nombre del personaje';
-    this.nameInput.maxLength = 15;
-    this.nameInput.style.cssText = `
-      position: absolute;
-      left: 50%;
-      top: 50%;
-      transform: translate(-50%, -20px);
-      width: 260px;
-      padding: 12px 15px;
-      background: rgba(20, 20, 20, 0.95);
-      border: 2px solid #444;
-      border-radius: 5px;
-      color: #fff;
-      font-size: 15px;
-      font-family: Arial, sans-serif;
-      outline: none;
-      text-align: center;
-    `;
-    this.nameInput.onfocus = () => {
-      this.nameInput!.style.borderColor = '#ffd700';
-    };
-    this.nameInput.onblur = () => {
-      this.nameInput!.style.borderColor = '#444';
-    };
-    this.nameInput.onkeydown = (e) => {
-      if (e.key === 'Enter') {
-        this.submitCreateCharacter();
-      } else if (e.key === 'Escape') {
-        this.hideCreateCharacterModal();
-      }
-    };
-    document.body.appendChild(this.nameInput);
-    setTimeout(() => this.nameInput?.focus(), 100);
-
-    // Info text
-    const info = this.add.text(0, 30, '3-15 caracteres, solo letras y números', {
-      fontSize: '12px',
-      fontFamily: 'Arial',
-      color: '#666666'
-    }).setOrigin(0.5);
-
-    // Buttons
-    const createBtn = this.createModalButton(-60, 80, 'CREAR', 0x4a3520, () => this.submitCreateCharacter());
-    const cancelBtn = this.createModalButton(60, 80, 'CANCELAR', 0x2a2a2a, () => this.hideCreateCharacterModal());
-
-    this.createCharacterModal.add([info, createBtn, cancelBtn]);
-    this.createCharacterModal.setData('overlay', overlay);
-  }
-
-  private createModalButton(x: number, y: number, label: string, color: number, onClick: () => void): Phaser.GameObjects.Container {
-    const btn = this.add.container(x, y);
-
-    const bg = this.add.rectangle(0, 0, 100, 35, color)
-      .setStrokeStyle(1, 0xffd700);
-
-    const text = this.add.text(0, 0, label, {
-      fontSize: '12px',
-      fontFamily: 'Arial',
       color: '#ffd700',
       fontStyle: 'bold'
     }).setOrigin(0.5);
 
+    this.createCharacterModal.add([overlay, outerGlow, modalBg, innerPanel, titleBar, title]);
+
+    // === SECCIÓN SUPERIOR: Nombre ===
+    const nameY = -modalHeight / 2 + 95;
+
+    const nameLabel = this.add.text(-modalWidth / 2 + 40, nameY, 'NOMBRE:', {
+      fontSize: '13px',
+      fontFamily: 'Arial',
+      color: '#c0a060',
+      fontStyle: 'bold'
+    });
+
+    // Name input background (visual)
+    const nameInputBg = this.add.rectangle(80, nameY + 2, 220, 32, 0x0a0a0a)
+      .setStrokeStyle(1, 0x4a4540)
+      .setOrigin(0, 0.5);
+
+    this.createCharacterModal.add([nameLabel, nameInputBg]);
+
+    // HTML Input
+    this.nameInput = document.createElement('input');
+    this.nameInput.type = 'text';
+    this.nameInput.placeholder = 'Ingresa un nombre...';
+    this.nameInput.maxLength = 15;
+    this.nameInput.style.cssText = `
+      position: absolute;
+      left: calc(50% + 82px);
+      top: calc(50% - ${modalHeight / 2 - 95}px);
+      transform: translateY(-50%);
+      width: 210px;
+      padding: 8px 10px;
+      background: transparent;
+      border: none;
+      color: #fff;
+      font-size: 14px;
+      font-family: Arial, sans-serif;
+      outline: none;
+    `;
+    this.nameInput.onkeydown = (e) => {
+      if (e.key === 'Escape') this.hideCreateCharacterModal();
+    };
+    document.body.appendChild(this.nameInput);
+    setTimeout(() => this.nameInput?.focus(), 100);
+
+    // === PANELES IZQUIERDA Y DERECHA ===
+    const panelY = 30;
+    const leftPanelX = -modalWidth / 4 - 30;
+    const rightPanelX = modalWidth / 4 + 30;
+
+    // Panel izquierdo - Razas
+    const leftPanel = this.add.rectangle(leftPanelX, panelY, 260, 280, 0x0f0d0a)
+      .setStrokeStyle(1, 0x3a3530);
+
+    const raceTitle = this.add.text(leftPanelX, panelY - 125, '📜 RAZA', {
+      fontSize: '14px',
+      fontFamily: 'Arial',
+      color: '#c0a060',
+      fontStyle: 'bold'
+    }).setOrigin(0.5);
+
+    this.createCharacterModal.add([leftPanel, raceTitle]);
+
+    // Race buttons - más compactos
+    RACE_LIST.forEach((race, index) => {
+      const raceBtn = this.createRaceButton(leftPanelX, panelY - 85 + index * 42, race.id);
+      this.createCharacterModal!.add(raceBtn);
+      this.raceButtons.set(race.id, raceBtn);
+    });
+
+    // Panel derecho - Stats
+    const rightPanel = this.add.rectangle(rightPanelX, panelY, 260, 280, 0x0f0d0a)
+      .setStrokeStyle(1, 0x3a3530);
+
+    const statsTitle = this.add.text(rightPanelX, panelY - 125, '🎲 ATRIBUTOS', {
+      fontSize: '14px',
+      fontFamily: 'Arial',
+      color: '#c0a060',
+      fontStyle: 'bold'
+    }).setOrigin(0.5);
+
+    this.createCharacterModal.add([rightPanel, statsTitle]);
+
+    // Roll dice button
+    const rollBtn = this.createDiceRollButton(rightPanelX, panelY - 90);
+    this.createCharacterModal.add(rollBtn);
+
+    // Stats table header
+    const headerY = panelY - 55;
+    this.add.text(rightPanelX - 100, headerY, 'Stat', { fontSize: '10px', color: '#666' });
+    this.add.text(rightPanelX - 15, headerY, 'Dados', { fontSize: '10px', color: '#666' }).setOrigin(0.5);
+    this.add.text(rightPanelX + 45, headerY, 'Mod', { fontSize: '10px', color: '#666' }).setOrigin(0.5);
+    this.add.text(rightPanelX + 95, headerY, 'Total', { fontSize: '10px', color: '#666' }).setOrigin(0.5);
+
+    // Stats display
+    const statNames = ['strength', 'agility', 'intelligence', 'charisma', 'constitution'];
+    const statLabels = ['FUE', 'AGI', 'INT', 'CAR', 'CON'];
+    const statFullNames = ['Fuerza', 'Agilidad', 'Inteligencia', 'Carisma', 'Constitución'];
+
+    statNames.forEach((stat, index) => {
+      const y = panelY - 35 + index * 28;
+      this.createStatRow(rightPanelX, y, stat, statLabels[index], statFullNames[index]);
+    });
+
+    // Derived stats (HP, Mana) - en una fila separada
+    const derivedY = panelY + 115;
+    const derivedBg = this.add.rectangle(rightPanelX, derivedY, 220, 30, 0x1a1510)
+      .setStrokeStyle(1, 0x3a3530);
+
+    const hpIcon = this.add.text(rightPanelX - 90, derivedY, '❤️', { fontSize: '14px' }).setOrigin(0.5);
+    const hpValue = this.add.text(rightPanelX - 55, derivedY, '--', {
+      fontSize: '16px', fontFamily: 'Arial', color: '#ff6666', fontStyle: 'bold'
+    }).setOrigin(0.5);
+    this.statTexts.set('hp', hpValue);
+
+    const manaIcon = this.add.text(rightPanelX + 30, derivedY, '💧', { fontSize: '14px' }).setOrigin(0.5);
+    const manaValue = this.add.text(rightPanelX + 65, derivedY, '--', {
+      fontSize: '16px', fontFamily: 'Arial', color: '#6699ff', fontStyle: 'bold'
+    }).setOrigin(0.5);
+    this.statTexts.set('mana', manaValue);
+
+    this.createCharacterModal.add([derivedBg, hpIcon, hpValue, manaIcon, manaValue]);
+
+    // === DESCRIPCIÓN DE RAZA (abajo) ===
+    const descY = modalHeight / 2 - 80;
+    const descBg = this.add.rectangle(0, descY, modalWidth - 60, 45, 0x1a1510)
+      .setStrokeStyle(1, 0x3a3530);
+    const raceDesc = this.add.text(0, descY, RACES[this.selectedRace].description, {
+      fontSize: '12px',
+      fontFamily: 'Arial',
+      color: '#999',
+      wordWrap: { width: modalWidth - 80 },
+      align: 'center'
+    }).setOrigin(0.5);
+    this.createCharacterModal.add([descBg, raceDesc]);
+    this.createCharacterModal.setData('raceDesc', raceDesc);
+
+    // === BOTONES ===
+    const btnY = modalHeight / 2 - 30;
+    const createBtn = this.createModalButton(-90, btnY, '✓ CREAR', 0x2a4a2a, () => this.submitCreateCharacter(), 0x44aa44);
+    const cancelBtn = this.createModalButton(90, btnY, '✗ CANCELAR', 0x4a2a2a, () => this.hideCreateCharacterModal(), 0xaa4444);
+    this.createCharacterModal.add([createBtn, cancelBtn]);
+
+    this.createCharacterModal.setData('overlay', overlay);
+
+    // Update race selection visual
+    this.updateRaceSelection();
+  }
+
+  private createRaceButton(x: number, y: number, raceId: RaceId): Phaser.GameObjects.Container {
+    const race = RACES[raceId];
+    const container = this.add.container(x, y);
+    const isSelected = this.selectedRace === raceId;
+
+    // Race icons
+    const raceIcons: Record<RaceId, string> = {
+      human: '👤',
+      elf: '🧝',
+      dark_elf: '🧛',
+      dwarf: '🧔',
+      gnome: '🎩'
+    };
+
+    const bg = this.add.rectangle(0, 0, 230, 36, isSelected ? 0x3a3020 : 0x15130f)
+      .setStrokeStyle(isSelected ? 2 : 1, isSelected ? 0xffd700 : 0x3a3530);
+
+    const icon = this.add.text(-100, 0, raceIcons[raceId], {
+      fontSize: '18px'
+    }).setOrigin(0.5);
+
+    const name = this.add.text(-70, 0, race.name, {
+      fontSize: '13px',
+      fontFamily: 'Arial',
+      color: isSelected ? '#ffd700' : '#aaa',
+      fontStyle: 'bold'
+    }).setOrigin(0, 0.5);
+
+    // Mostrar modificadores con colores
+    const mods = race.modifiers;
+    const modParts: string[] = [];
+    if (mods.strength !== 0) modParts.push(`F${mods.strength > 0 ? '+' : ''}${mods.strength}`);
+    if (mods.agility !== 0) modParts.push(`A${mods.agility > 0 ? '+' : ''}${mods.agility}`);
+    if (mods.intelligence !== 0) modParts.push(`I${mods.intelligence > 0 ? '+' : ''}${mods.intelligence}`);
+
+    const modText = this.add.text(100, 0, modParts.slice(0, 3).join(' '), {
+      fontSize: '10px',
+      fontFamily: 'monospace',
+      color: '#666'
+    }).setOrigin(1, 0.5);
+
+    container.add([bg, icon, name, modText]);
+    container.setSize(230, 36);
+    container.setInteractive();
+    container.setData('bg', bg);
+    container.setData('name', name);
+    container.setData('raceId', raceId);
+
+    container.on('pointerover', () => {
+      if (this.selectedRace !== raceId) {
+        bg.setStrokeStyle(1, 0x5a5550);
+        bg.setFillStyle(0x1f1d18);
+      }
+    });
+
+    container.on('pointerout', () => {
+      if (this.selectedRace !== raceId) {
+        bg.setStrokeStyle(1, 0x3a3530);
+        bg.setFillStyle(0x15130f);
+      }
+    });
+
+    container.on('pointerdown', () => {
+      this.selectedRace = raceId;
+      this.updateRaceSelection();
+      this.updateStatsDisplay();
+    });
+
+    return container;
+  }
+
+  private updateRaceSelection(): void {
+    this.raceButtons.forEach((btn, raceId) => {
+      const isSelected = this.selectedRace === raceId;
+      const bg = btn.getData('bg') as Phaser.GameObjects.Rectangle;
+      const name = btn.getData('name') as Phaser.GameObjects.Text;
+
+      bg.setFillStyle(isSelected ? 0x3a3020 : 0x15130f);
+      bg.setStrokeStyle(isSelected ? 2 : 1, isSelected ? 0xffd700 : 0x3a3530);
+      name.setColor(isSelected ? '#ffd700' : '#aaa');
+    });
+
+    // Update description
+    const raceDesc = this.createCharacterModal?.getData('raceDesc') as Phaser.GameObjects.Text;
+    if (raceDesc) {
+      raceDesc.setText(RACES[this.selectedRace].description);
+    }
+  }
+
+  private createDiceRollButton(x: number, y: number): Phaser.GameObjects.Container {
+    const container = this.add.container(x, y);
+
+    const bg = this.add.rectangle(0, 0, 180, 28, 0x2a4a2a)
+      .setStrokeStyle(1, 0x44aa44);
+
+    const text = this.add.text(0, 0, '🎲  TIRAR DADOS', {
+      fontSize: '12px',
+      fontFamily: 'Arial',
+      color: '#44ff44',
+      fontStyle: 'bold'
+    }).setOrigin(0.5);
+
+    container.add([bg, text]);
+    container.setSize(180, 28);
+    container.setInteractive();
+
+    container.on('pointerover', () => {
+      bg.setFillStyle(0x3a6a3a);
+      text.setColor('#66ff66');
+    });
+
+    container.on('pointerout', () => {
+      bg.setFillStyle(0x2a4a2a);
+      text.setColor('#44ff44');
+    });
+
+    container.on('pointerdown', () => {
+      this.rollDiceAnimation();
+    });
+
+    return container;
+  }
+
+  private createStatRow(x: number, y: number, statKey: string, label: string, _fullName: string): void {
+    // Row background for alternating colors
+    const rowBg = this.add.rectangle(x, y, 220, 24, 0x12100d, 0.5);
+
+    // Label (short)
+    const statLabel = this.add.text(x - 100, y, label, {
+      fontSize: '11px',
+      fontFamily: 'Arial',
+      color: '#c0a060',
+      fontStyle: 'bold'
+    }).setOrigin(0, 0.5);
+
+    // Dice roll display [d1,d2,d3]
+    const diceText = this.add.text(x - 15, y, '[?,?,?]', {
+      fontSize: '11px',
+      fontFamily: 'monospace',
+      color: '#555'
+    }).setOrigin(0.5);
+    this.diceTexts.set(statKey, diceText);
+
+    // Modifier display
+    const modText = this.add.text(x + 45, y, '', {
+      fontSize: '11px',
+      fontFamily: 'Arial',
+      color: '#888'
+    }).setOrigin(0.5);
+    this.statTexts.set(statKey + '_mod', modText);
+
+    // Final value
+    const finalText = this.add.text(x + 95, y, '--', {
+      fontSize: '14px',
+      fontFamily: 'Arial',
+      color: '#fff',
+      fontStyle: 'bold'
+    }).setOrigin(0.5);
+    this.statTexts.set(statKey, finalText);
+
+    this.createCharacterModal!.add([rowBg, statLabel, diceText, modText, finalText]);
+  }
+
+  private rollDiceAnimation(): void {
+    // Animación de tirada de dados
+    let rollCount = 0;
+    const maxRolls = 10;
+
+    const rollInterval = this.time.addEvent({
+      delay: 50,
+      callback: () => {
+        rollCount++;
+
+        // Mostrar valores aleatorios durante la animación
+        const tempRolls = rollStats();
+        this.updateDiceDisplay(tempRolls, rollCount < maxRolls);
+
+        if (rollCount >= maxRolls) {
+          rollInterval.remove();
+          // Tirada final
+          this.currentRolls = rollStats();
+          this.updateDiceDisplay(this.currentRolls, false);
+          this.updateStatsDisplay();
+        }
+      },
+      repeat: maxRolls - 1
+    });
+  }
+
+  private updateDiceDisplay(rolls: StatRolls, isAnimating: boolean): void {
+    const statKeys = ['strength', 'agility', 'intelligence', 'charisma', 'constitution'] as const;
+
+    statKeys.forEach(stat => {
+      const diceText = this.diceTexts.get(stat);
+      if (diceText) {
+        const roll = rolls[stat];
+        const diceStr = `[${roll.dice.join(',')}]`;
+        diceText.setText(diceStr);
+        diceText.setColor(isAnimating ? '#ffff00' : '#88ff88');
+      }
+    });
+  }
+
+  private updateStatsDisplay(): void {
+    if (!this.currentRolls) return;
+
+    this.finalStats = calculateFinalStats(this.currentRolls, this.selectedRace);
+    const derived = calculateDerivedStats(this.finalStats);
+    const modifiers = RACES[this.selectedRace].modifiers;
+
+    const statKeys = ['strength', 'agility', 'intelligence', 'charisma', 'constitution'] as const;
+
+    statKeys.forEach(stat => {
+      // Modifier text
+      const modText = this.statTexts.get(stat + '_mod');
+      const mod = modifiers[stat];
+      if (modText) {
+        if (mod !== 0) {
+          modText.setText(mod > 0 ? `+${mod}` : `${mod}`);
+          modText.setColor(mod > 0 ? '#44ff44' : '#ff4444');
+        } else {
+          modText.setText('');
+        }
+      }
+
+      // Final value
+      const finalText = this.statTexts.get(stat);
+      if (finalText) {
+        finalText.setText(this.finalStats![stat].toString());
+      }
+    });
+
+    // HP and Mana
+    const hpText = this.statTexts.get('hp');
+    const manaText = this.statTexts.get('mana');
+    if (hpText) hpText.setText(derived.maxHp.toString());
+    if (manaText) manaText.setText(derived.maxMana.toString());
+  }
+
+  private createModalButton(x: number, y: number, label: string, color: number, onClick: () => void, borderColor: number = 0xffd700): Phaser.GameObjects.Container {
+    const btn = this.add.container(x, y);
+
+    const bg = this.add.rectangle(0, 0, 120, 32, color)
+      .setStrokeStyle(2, borderColor);
+
+    const text = this.add.text(0, 0, label, {
+      fontSize: '13px',
+      fontFamily: 'Arial',
+      color: '#fff',
+      fontStyle: 'bold'
+    }).setOrigin(0.5);
+
     btn.add([bg, text]);
-    btn.setSize(100, 35);
+    btn.setSize(120, 32);
     btn.setInteractive();
 
-    btn.on('pointerover', () => bg.setFillStyle(color + 0x101010));
-    btn.on('pointerout', () => bg.setFillStyle(color));
+    btn.on('pointerover', () => {
+      bg.setFillStyle(color + 0x151515);
+      text.setColor('#ffd700');
+    });
+    btn.on('pointerout', () => {
+      bg.setFillStyle(color);
+      text.setColor('#fff');
+    });
     btn.on('pointerdown', onClick);
 
     return btn;
@@ -457,11 +831,28 @@ export class CharacterSelectScene extends Phaser.Scene {
       return;
     }
 
+    // Verificar que se hayan tirado los dados
+    if (!this.finalStats) {
+      this.showStatus('¡Debes tirar los dados primero!', '#ff4444');
+      return;
+    }
+
     this.isLoading = true;
     this.showStatus('Creando personaje...', '#ffcc00');
 
+    const derived = calculateDerivedStats(this.finalStats);
+
     try {
-      const response = await socketManager.createCharacter(name);
+      const response = await socketManager.createCharacter(name, {
+        race: this.selectedRace,
+        strength: this.finalStats.strength,
+        agility: this.finalStats.agility,
+        intelligence: this.finalStats.intelligence,
+        charisma: this.finalStats.charisma,
+        constitution: this.finalStats.constitution,
+        maxHp: derived.maxHp,
+        maxMana: derived.maxMana
+      });
 
       if (response.success && response.character) {
         this.characters.push(response.character);

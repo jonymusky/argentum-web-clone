@@ -48,9 +48,11 @@ export interface CharacterRow {
   agility: number;
   intelligence: number;
   constitution: number;
+  charisma: number;
 
-  // Clase y apariencia
+  // Clase, raza y apariencia
   class: string;
+  race: string;
   head_id: number;
   body_id: number;
 
@@ -81,7 +83,9 @@ export interface CharacterInsert {
   agility?: number;
   intelligence?: number;
   constitution?: number;
+  charisma?: number;
   class?: string;
+  race?: string;
   head_id?: number;
   body_id?: number;
   inventory?: InventoryItem[];
@@ -108,7 +112,9 @@ export interface CharacterUpdate {
   agility?: number;
   intelligence?: number;
   constitution?: number;
+  charisma?: number;
   class?: string;
+  race?: string;
   head_id?: number;
   body_id?: number;
   inventory?: InventoryItem[];

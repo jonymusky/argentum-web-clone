@@ -19,7 +19,8 @@ import {
   AuthResponse,
   CharacterListItem,
   CharacterCreateResponse,
-  CharacterDeleteResponse
+  CharacterDeleteResponse,
+  CharacterStats
 } from './types';
 import { authStorage } from './AuthStorage';
 
@@ -234,7 +235,7 @@ class SocketManager {
   /**
    * Crear nuevo personaje
    */
-  createCharacter(name: string): Promise<CharacterCreateResponse> {
+  createCharacter(name: string, stats?: CharacterStats): Promise<CharacterCreateResponse> {
     return new Promise((resolve, reject) => {
       if (!this.socket || !this.connected) {
         reject(new Error('No conectado al servidor'));
@@ -247,7 +248,7 @@ class SocketManager {
         return;
       }
 
-      this.socket.emit('character:create', { name, accessToken: token }, (response: CharacterCreateResponse) => {
+      this.socket.emit('character:create', { name, accessToken: token, stats }, (response: CharacterCreateResponse) => {
         resolve(response);
       });
     });

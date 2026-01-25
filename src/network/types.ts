@@ -47,9 +47,23 @@ export interface CharacterSelectData {
   accessToken: string;
 }
 
+export type RaceType = 'human' | 'elf' | 'dark_elf' | 'dwarf' | 'gnome';
+
+export interface CharacterStats {
+  race: RaceType;
+  strength: number;
+  agility: number;
+  intelligence: number;
+  charisma: number;
+  constitution: number;
+  maxHp: number;
+  maxMana: number;
+}
+
 export interface CharacterCreateData {
   name: string;
   accessToken: string;
+  stats?: CharacterStats;
 }
 
 export interface CharacterDeleteData {
@@ -62,6 +76,7 @@ export interface CharacterListItem {
   name: string;
   level: number;
   class: string;
+  race: RaceType;
   mapId: number;
   lastLogin: string;
 }

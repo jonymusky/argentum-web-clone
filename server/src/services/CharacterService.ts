@@ -1,5 +1,6 @@
 import { getSupabase } from '../config/supabase.js';
 import type { CharacterRow, CharacterUpdate } from '../types/database.js';
+import type { CharacterStats } from '../types.js';
 
 export interface CreateCharacterResult {
   success: boolean;
@@ -13,7 +14,7 @@ export class CharacterService {
   /**
    * Crear un nuevo personaje
    */
-  async createCharacter(userId: string, name: string): Promise<CreateCharacterResult> {
+  async createCharacter(userId: string, name: string, stats?: CharacterStats): Promise<CreateCharacterResult> {
     try {
       const supabase = getSupabase();
 
@@ -44,13 +45,30 @@ export class CharacterService {
         };
       }
 
+      // Preparar datos de inserción
+      const insertData: Record<string, unknown> = {
+        user_id: userId,
+        name: name.trim()
+      };
+
+      // Si se proporcionaron stats, usarlos
+      if (stats) {
+        insertData.race = stats.race;
+        insertData.strength = stats.strength;
+        insertData.agility = stats.agility;
+        insertData.intelligence = stats.intelligence;
+        insertData.charisma = stats.charisma;
+        insertData.constitution = stats.constitution;
+        insertData.hp = stats.maxHp;
+        insertData.max_hp = stats.maxHp;
+        insertData.mana = stats.maxMana;
+        insertData.max_mana = stats.maxMana;
+      }
+
       // Crear el personaje
       const { data, error } = await supabase
         .from('characters')
-        .insert({
-          user_id: userId,
-          name: name.trim()
-        })
+        .insert(insertData)
         .select()
         .single();
 
@@ -64,7 +82,7 @@ export class CharacterService {
         };
       }
 
-      console.log(`[Character] Personaje creado: ${name}`);
+      console.log(`[Character] Personaje creado: ${name} (${stats?.race || 'human'})`);
 
       return {
         success: true,
