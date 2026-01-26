@@ -55,6 +55,8 @@ export interface Creature {
   isMarine: boolean;
   /** Sprite ID (para renderizado) */
   spriteId?: number;
+  /** Tipo de sonido (para SoundDefinitions) */
+  soundType?: string;
 }
 
 export type CreatureType =
@@ -225,7 +227,8 @@ export const CREATURES: Record<number, Creature> = {
     respawnTime: null,
     type: 'animal',
     hostile: true,
-    isMarine: false
+    isMarine: false,
+    soundType: 'wolf'
   },
   9: {
     id: 9,
@@ -244,7 +247,8 @@ export const CREATURES: Record<number, Creature> = {
     respawnTime: null,
     type: 'animal',
     hostile: true,
-    isMarine: false
+    isMarine: false,
+    soundType: 'wolf'
   },
   10: {
     id: 10,
@@ -806,4 +810,43 @@ export function rollCreatureLoot(creature: Creature): string[] {
   }
 
   return drops;
+}
+
+/**
+ * Obtener el tipo de sonido de una criatura
+ * Intenta usar soundType si existe, o infiere basándose en el nombre/tipo
+ */
+export function getCreatureSoundType(creature: Creature): string {
+  // Si tiene soundType definido, usarlo
+  if (creature.soundType) {
+    return creature.soundType;
+  }
+
+  // Inferir basándose en el nombre
+  const nameLower = creature.name.toLowerCase();
+
+  if (nameLower.includes('lobo') || nameLower.includes('wolf')) return 'wolf';
+  if (nameLower.includes('oso') || nameLower.includes('bear')) return 'bear';
+  if (nameLower.includes('cerdo') || nameLower.includes('jabalí')) return 'pig';
+  if (nameLower.includes('serpiente') || nameLower.includes('víbora') || nameLower.includes('cobra')) return 'snake';
+  if (nameLower.includes('araña') || nameLower.includes('escorpión') || nameLower.includes('tarántula')) return 'insect';
+  if (nameLower.includes('zombie') || nameLower.includes('muerto')) return 'zombie';
+  if (nameLower.includes('esqueleto')) return 'skeleton';
+  if (nameLower.includes('dragón') || nameLower.includes('dragon')) return 'dragon';
+  if (nameLower.includes('goblin') || nameLower.includes('orco')) return 'goblin';
+  if (nameLower.includes('bandido') || nameLower.includes('ladrón')) return 'bandit';
+  if (nameLower.includes('murciélago') || nameLower.includes('bat')) return 'bat';
+  if (nameLower.includes('león')) return 'lion';
+  if (nameLower.includes('rata')) return 'insect'; // Pequeños ruidos
+
+  // Por tipo de criatura
+  switch (creature.type) {
+    case 'undead': return 'zombie';
+    case 'demon': return 'zombie';
+    case 'dragon': return 'dragon';
+    case 'humanoid': return 'bandit';
+    case 'insect': return 'insect';
+    case 'animal': return 'wolf'; // Default para animales
+    default: return 'goblin';
+  }
 }

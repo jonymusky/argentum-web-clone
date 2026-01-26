@@ -72,6 +72,42 @@ export class BootScene extends Phaser.Scene {
       // Cargar solo MP3 para evitar problemas de fallback
       this.load.audio(key, `assets/music/${trackId}.mp3`);
     });
+
+    // Cargar efectos de sonido comunes
+    const commonSfx = [
+      // Combate
+      2,    // Golpe con arma
+      10,   // Golpe recibido
+      11,   // Muerte hombre
+      12,   // Golpe con arma 2
+      37,   // Bloqueo con escudo
+      // Criaturas comunes
+      9,    // Aullido lobo
+      35,   // Lobo atacando
+      78,   // Oso
+      33,   // Zombie
+      // Hechizos
+      16,   // Rayo/Inmovilizar
+      17,   // Curar
+      19,   // Flecha mágica
+      27,   // Tormenta de fuego
+      // Acciones
+      7,    // Comer
+      46,   // Tomar poción
+      453,  // Monedas
+      554,  // Level up
+      // UI
+      10,   // Error (golpe recibido)
+      106,  // Campanitas (resultado dados)
+      210,  // Click
+    ];
+    commonSfx.forEach(sfxId => {
+      const key = `sfx_${sfxId}`;
+      this.load.audio(key, `assets/sfx/${sfxId}.mp3`);
+    });
+
+    // Sonido de dados (nombre especial)
+    this.load.audio('sfx_cupdice', 'assets/sfx/cupdice.mp3');
   }
 
   create(): void {

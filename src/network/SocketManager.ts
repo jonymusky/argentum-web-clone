@@ -67,7 +67,7 @@ class SocketManager {
   private lastMoveTime = 0;
   private readonly MOVE_THROTTLE = 50; // ms
 
-  connect(serverUrl: string = import.meta.env.VITE_SERVER_URL || 'http://localhost:3000'): Promise<void> {
+  connect(serverUrl: string = import.meta.env.VITE_SERVER_URL || 'http://localhost:5722'): Promise<void> {
     return new Promise((resolve, reject) => {
       if (this.socket?.connected) {
         resolve();

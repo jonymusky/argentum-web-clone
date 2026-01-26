@@ -3,6 +3,7 @@ import { socketManager } from '../network/SocketManager';
 import { authStorage } from '../network/AuthStorage';
 import { GAME_CONFIG } from '../config/GameConfig';
 import { authLogger } from '../utils/Logger';
+import { AudioManager, initAudioManager, getAudioManager } from '../audio';
 
 type AuthMode = 'login' | 'register';
 
@@ -17,6 +18,7 @@ export class AuthScene extends Phaser.Scene {
   private tabButtons: { login: Phaser.GameObjects.Container; register: Phaser.GameObjects.Container } | null = null;
   private formContainer!: HTMLDivElement;
   private isSubmitting = false;
+  private audioManager: AudioManager | null = null;
 
   constructor() {
     super({ key: 'AuthScene' });
@@ -24,6 +26,9 @@ export class AuthScene extends Phaser.Scene {
 
   create(): void {
     const { width, height } = this.scale;
+
+    // Inicializar audio
+    this.audioManager = getAudioManager() || initAudioManager(this);
 
     // Fondo
     this.add.rectangle(width / 2, height / 2, width, height, 0x0a0a0a);
@@ -264,6 +269,9 @@ export class AuthScene extends Phaser.Scene {
   private switchMode(mode: AuthMode): void {
     if (this.currentMode === mode || this.isSubmitting) return;
 
+    // Sonido de click
+    this.audioManager?.playSoundById(210);
+
     this.currentMode = mode;
     this.updateTabs();
     this.clearError();
@@ -327,6 +335,9 @@ export class AuthScene extends Phaser.Scene {
       }
 
       if (response.success) {
+        // Sonido de éxito
+        this.audioManager?.playSoundById(554); // Level up sound
+
         // Guardar email si "recordar" está marcado
         if (this.rememberCheckbox.checked) {
           authStorage.saveRememberEmail(email);
@@ -405,6 +416,9 @@ export class AuthScene extends Phaser.Scene {
   }
 
   private showError(message: string): void {
+    // Sonido de error (golpe recibido)
+    this.audioManager?.playSoundById(10);
+
     this.statusText.setText(message);
     this.statusText.setColor('#ff4444');
 

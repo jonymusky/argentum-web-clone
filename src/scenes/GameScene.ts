@@ -11,6 +11,7 @@ import {
 } from '../config/MapDefinitions';
 import { ItemSpawn, getItemDefinition, getItemColor, ItemDefinition } from '../config/ItemDefinitions';
 import { SpellDefinition, getSpellDefinition } from '../config/SpellDefinitions';
+import { getCreatureSoundType } from '../config/Creatures';
 import { socketManager } from '../network/SocketManager';
 import { PlayerData, PlayerMovedData, ItemPickedUpData, SpellCastedData, EnemyDamageData, EnemyDeathData, MeleeAttackedData, PlayerHpUpdateData, ItemRespawnData, PvPAttackedData, CriminalStatusData, PvPDeathData } from '../network/types';
 import { AudioManager, initAudioManager, getAudioManager, MAP_MUSIC } from '../audio';
@@ -58,6 +59,8 @@ interface Entity {
   lastAttackTime?: number;
   originalX?: number;
   originalY?: number;
+  // Sound
+  soundType?: string;
 }
 
 interface PlayerState {
@@ -1277,6 +1280,9 @@ export class GameScene extends Phaser.Scene {
       // Calcular daño basado en HP del enemigo
       const attackDamage = Math.max(5, Math.floor(data.hp / 10));
 
+      // Determinar tipo de sonido basado en el nombre del enemigo
+      const soundType = this.getEnemySoundType(data.name);
+
       this.entities.push({
         sprite,
         nameText,
@@ -1293,7 +1299,8 @@ export class GameScene extends Phaser.Scene {
         attackCooldown: 1500,
         lastAttackTime: 0,
         originalX: enemyX,
-        originalY: enemyY
+        originalY: enemyY,
+        soundType
       });
     });
   }
@@ -1424,6 +1431,46 @@ export class GameScene extends Phaser.Scene {
       default:
         return 'enemy-bandit';
     }
+  }
+
+  private getEnemySoundType(name: string): string {
+    const nameLower = name.toLowerCase();
+
+    // Lobos
+    if (nameLower.includes('lobo') || nameLower.includes('wolf')) return 'wolf';
+
+    // Osos
+    if (nameLower.includes('oso') || nameLower.includes('bear') || nameLower.includes('yeti')) return 'bear';
+
+    // Cerdos/Jabalíes
+    if (nameLower.includes('cerdo') || nameLower.includes('jabalí') || nameLower.includes('cabra')) return 'pig';
+
+    // Serpientes
+    if (nameLower.includes('serpiente') || nameLower.includes('víbora') || nameLower.includes('cobra') || nameLower.includes('hidra')) return 'snake';
+
+    // Insectos/Arañas
+    if (nameLower.includes('araña') || nameLower.includes('escorpión') || nameLower.includes('tarántula') || nameLower.includes('rata')) return 'insect';
+
+    // No-muertos
+    if (nameLower.includes('zombie') || nameLower.includes('momia')) return 'zombie';
+    if (nameLower.includes('esqueleto') || nameLower.includes('liche') || nameLower.includes('nigromante')) return 'skeleton';
+    if (nameLower.includes('fantasma') || nameLower.includes('espíritu') || nameLower.includes('espectro')) return 'zombie';
+
+    // Dragones
+    if (nameLower.includes('dragón') || nameLower.includes('dragon') || nameLower.includes('fénix') || nameLower.includes('elemental')) return 'dragon';
+
+    // Murciélagos/Aves
+    if (nameLower.includes('murciélago') || nameLower.includes('cuervo') || nameLower.includes('águila') || nameLower.includes('buitre')) return 'bat';
+
+    // Humanoides
+    if (nameLower.includes('bandido') || nameLower.includes('pirata') || nameLower.includes('brujo') || nameLower.includes('mago') || nameLower.includes('vampiro')) return 'bandit';
+    if (nameLower.includes('goblin') || nameLower.includes('duende') || nameLower.includes('troll') || nameLower.includes('topo')) return 'goblin';
+
+    // León
+    if (nameLower.includes('león')) return 'lion';
+
+    // Default
+    return 'goblin';
   }
 
   private createItemsFromDefinition(itemSpawns: ItemSpawn[]): void {
@@ -2021,9 +2068,16 @@ export class GameScene extends Phaser.Scene {
     this.playerState.hp -= damage;
     if (this.playerState.hp < 0) this.playerState.hp = 0;
 
-    // Mostrar daño flotante en el jugador y sonido
+    // Mostrar daño flotante en el jugador
     this.showPlayerDamageText(damage);
-    this.audioManager?.playSFX('player_hit');
+
+    // Sonido de ataque de la criatura
+    if (entity.soundType && this.audioManager) {
+      this.audioManager.playCreatureSound(entity.soundType, 'attack');
+    }
+
+    // Sonido de daño al jugador
+    this.audioManager?.playCombatSound('playerHurt');
 
     // Efecto de daño en el jugador
     this.player.setTint(0xff0000);
@@ -2584,7 +2638,11 @@ export class GameScene extends Phaser.Scene {
     this.playerState.gold += gold;
 
     // Sonido de muerte del enemigo
-    this.audioManager?.playSFX('enemy_death');
+    if (entity.soundType && this.audioManager) {
+      this.audioManager.playCreatureSound(entity.soundType, 'death');
+    } else {
+      this.audioManager?.playSFX('enemy_death');
+    }
 
     // Verificar level up
     const expToLevel = 100 * this.playerState.level;
@@ -2596,7 +2654,7 @@ export class GameScene extends Phaser.Scene {
       this.playerState.maxMana += 5;
       this.playerState.mana = this.playerState.maxMana;
 
-      this.audioManager?.playSFX('level_up');
+      this.audioManager?.playActionSound('levelUp');
       this.events.emit('chat:message', {
         text: `¡Subiste al nivel ${this.playerState.level}!`,
         color: '#ffd700'

@@ -4,6 +4,14 @@
 import Phaser from 'phaser';
 import { ProceduralMusic, getProceduralMusic, getStyleForTrack } from './ProceduralMusic';
 import { audioLogger } from '../utils/Logger';
+import {
+  getCreatureSound,
+  getRandomSound,
+  COMBAT_SOUNDS,
+  ACTION_SOUNDS,
+  AMBIENT_SOUNDS,
+  CreatureSounds
+} from '../config/SoundDefinitions';
 
 // Mapeo de mapas a sus pistas de música
 export const MAP_MUSIC: Record<number, number> = {
@@ -283,7 +291,7 @@ export class AudioManager {
     }
   }
 
-  // Efectos de sonido
+  // Efectos de sonido por key (string)
   public playSFX(key: string, volumeMultiplier = 1): void {
     if (this.config.muted) return;
 
@@ -297,6 +305,90 @@ export class AudioManager {
 
     // Fallback: generar SFX procedural
     this.playProceduralSFX(key, volumeMultiplier);
+  }
+
+  // Reproducir sonido por ID numérico (archivos de Argentum: 1.mp3, 2.mp3, etc.)
+  public playSoundById(soundId: number, volumeMultiplier = 1): void {
+    if (this.config.muted || !soundId) return;
+
+    const key = `sfx_${soundId}`;
+
+    // Si ya está cacheado, reproducir
+    if (this.scene.cache.audio.exists(key)) {
+      this.scene.sound.play(key, {
+        volume: this.config.sfxVolume * volumeMultiplier
+      });
+      return;
+    }
+
+    // Intentar cargar y reproducir
+    const path = `assets/sfx/${soundId}.mp3`;
+    this.scene.load.audio(key, path);
+    this.scene.load.once('complete', () => {
+      if (this.scene.cache.audio.exists(key)) {
+        this.scene.sound.play(key, {
+          volume: this.config.sfxVolume * volumeMultiplier
+        });
+      }
+    });
+    this.scene.load.once('loaderror', () => {
+      audioLogger.warn(`Sound file not found: ${soundId}.mp3`);
+    });
+    this.scene.load.start();
+  }
+
+  // Reproducir sonido de criatura
+  public playCreatureSound(creatureType: string, action: keyof CreatureSounds, volumeMultiplier = 1): void {
+    const soundId = getCreatureSound(creatureType, action);
+    if (soundId) {
+      this.playSoundById(soundId, volumeMultiplier);
+    }
+  }
+
+  // Reproducir sonido de combate
+  public playCombatSound(type: keyof typeof COMBAT_SOUNDS, volumeMultiplier = 1): void {
+    const sounds = COMBAT_SOUNDS[type];
+    const soundId = getRandomSound(sounds);
+    if (soundId) {
+      this.playSoundById(soundId, volumeMultiplier);
+    }
+  }
+
+  // Reproducir sonido de acción
+  public playActionSound(type: keyof typeof ACTION_SOUNDS, volumeMultiplier = 1): void {
+    const sounds = ACTION_SOUNDS[type];
+    const soundId = getRandomSound(sounds);
+    if (soundId) {
+      this.playSoundById(soundId, volumeMultiplier);
+    }
+  }
+
+  // Reproducir sonido de hechizo por WAV ID
+  public playSpellSound(wavId: number, volumeMultiplier = 1): void {
+    if (wavId) {
+      this.playSoundById(wavId, volumeMultiplier);
+    }
+  }
+
+  // Pre-cargar sonidos comunes
+  public preloadCommonSounds(): void {
+    const commonSounds = [
+      // Combate
+      2, 10, 11, 12, 37,
+      // Hechizos comunes
+      16, 17, 18, 19, 20, 27,
+      // Criaturas comunes
+      9, 35, 33, 78,
+      // Acciones
+      7, 46, 453, 554,
+    ];
+
+    commonSounds.forEach(id => {
+      const key = `sfx_${id}`;
+      if (!this.scene.cache.audio.exists(key)) {
+        this.scene.load.audio(key, `assets/sfx/${id}.mp3`);
+      }
+    });
   }
 
   // Generar efectos de sonido procedurales

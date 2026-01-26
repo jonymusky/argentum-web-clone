@@ -19,6 +19,7 @@ import {
   calculateMaxMana
 } from '../config/Classes';
 import { authLogger } from '../utils/Logger';
+import { AudioManager, getAudioManager, initAudioManager } from '../audio';
 
 export class CharacterSelectScene extends Phaser.Scene {
   private characters: CharacterListItem[] = [];
@@ -39,6 +40,7 @@ export class CharacterSelectScene extends Phaser.Scene {
   private classButtons: Map<ClassId, Phaser.GameObjects.Container> = new Map();
   private statTexts: Map<string, Phaser.GameObjects.Text> = new Map();
   private diceTexts: Map<string, Phaser.GameObjects.Text> = new Map();
+  private audioManager: AudioManager | null = null;
 
   constructor() {
     super({ key: 'CharacterSelectScene' });
@@ -46,6 +48,9 @@ export class CharacterSelectScene extends Phaser.Scene {
 
   async create(): Promise<void> {
     const { width, height } = this.scale;
+
+    // Inicializar audio
+    this.audioManager = getAudioManager() || initAudioManager(this);
 
     // Fondo
     this.add.rectangle(width / 2, height / 2, width, height, 0x0a0a0a);
@@ -243,6 +248,9 @@ export class CharacterSelectScene extends Phaser.Scene {
   }
 
   private selectCharacter(characterId: string): void {
+    // Sonido de selección
+    this.playClickSound();
+
     this.selectedCharacterId = characterId;
 
     // Actualizar visual de todas las cards
@@ -369,13 +377,18 @@ export class CharacterSelectScene extends Phaser.Scene {
           });
         }
 
+        // Sonido de éxito
+        this.playSuccessSound();
+
         // Ir al juego
         this.scene.start('GameScene');
       } else {
+        this.playErrorSound();
         this.showStatus(response.error || 'Error al entrar', '#ff4444');
       }
     } catch (error) {
       authLogger.error('Error selecting character:', error);
+      this.playErrorSound();
       const errorMessage = error instanceof Error ? error.message : 'Error de conexión';
       this.showStatus(errorMessage, '#ff4444');
     } finally {
@@ -1029,15 +1042,18 @@ export class CharacterSelectScene extends Phaser.Scene {
         this.hideCreateCharacterModal();
         this.renderCharacters();
         this.selectCharacter(response.character.id);
+        this.playSuccessSound();
         this.showStatus('¡Personaje creado!', '#44ff44');
 
         // Limpiar mensaje después de 2 segundos
         this.time.delayedCall(2000, () => this.clearStatus());
       } else {
+        this.playErrorSound();
         this.showStatus(response.error || 'Error al crear personaje', '#ff4444');
       }
     } catch (error) {
       authLogger.error('Error creating character:', error);
+      this.playErrorSound();
       this.showStatus('Error de conexión', '#ff4444');
     } finally {
       this.isLoading = false;
@@ -1080,13 +1096,16 @@ export class CharacterSelectScene extends Phaser.Scene {
           this.selectedCharacterId = null;
         }
         this.renderCharacters();
+        this.playSuccessSound();
         this.showStatus('Personaje eliminado', '#44ff44');
         this.time.delayedCall(2000, () => this.clearStatus());
       } else {
+        this.playErrorSound();
         this.showStatus(response.error || 'Error al eliminar', '#ff4444');
       }
     } catch (error) {
       authLogger.error('Error deleting character:', error);
+      this.playErrorSound();
       this.showStatus('Error de conexión', '#ff4444');
     } finally {
       this.isLoading = false;
@@ -1154,69 +1173,24 @@ export class CharacterSelectScene extends Phaser.Scene {
   // === SOUND EFFECTS ===
 
   private playDiceSound(): void {
-    try {
-      const audioContext = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
-      const gainNode = audioContext.createGain();
-      gainNode.connect(audioContext.destination);
-      gainNode.gain.value = 0.3;
-
-      const now = audioContext.currentTime;
-
-      // Simula el sonido de dados rodando
-      for (let i = 0; i < 8; i++) {
-        const clickTime = now + i * 0.04 + Math.random() * 0.02;
-        const freq = 800 + Math.random() * 400;
-
-        const osc = audioContext.createOscillator();
-        osc.type = 'square';
-        osc.frequency.value = freq;
-
-        const oscGain = audioContext.createGain();
-        const volume = 0.15 * (1 - i / 8);
-        oscGain.gain.setValueAtTime(volume, clickTime);
-        oscGain.gain.exponentialRampToValueAtTime(0.001, clickTime + 0.03);
-
-        osc.connect(oscGain);
-        oscGain.connect(gainNode);
-        osc.start(clickTime);
-        osc.stop(clickTime + 0.03);
-      }
-
-      setTimeout(() => audioContext.close(), 1000);
-    } catch {
-      // Silenciar errores de audio
-    }
+    // Usar sonido real de dados del Argentum
+    this.audioManager?.playSFX('sfx_cupdice');
   }
 
   private playDiceResultSound(): void {
-    try {
-      const audioContext = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
-      const gainNode = audioContext.createGain();
-      gainNode.connect(audioContext.destination);
-      gainNode.gain.value = 0.25;
+    // Sonido de resultado (campanitas)
+    this.audioManager?.playSoundById(106);
+  }
 
-      const now = audioContext.currentTime;
+  private playClickSound(): void {
+    this.audioManager?.playSoundById(210);
+  }
 
-      // Acorde mayor satisfactorio (C5, E5, G5)
-      const notes = [523, 659, 784];
-      notes.forEach((freq) => {
-        const osc = audioContext.createOscillator();
-        osc.type = 'sine';
-        osc.frequency.value = freq;
+  private playSuccessSound(): void {
+    this.audioManager?.playSoundById(554); // Level up
+  }
 
-        const oscGain = audioContext.createGain();
-        oscGain.gain.setValueAtTime(0.2, now);
-        oscGain.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
-
-        osc.connect(oscGain);
-        oscGain.connect(gainNode);
-        osc.start(now);
-        osc.stop(now + 0.4);
-      });
-
-      setTimeout(() => audioContext.close(), 1000);
-    } catch {
-      // Silenciar errores de audio
-    }
+  private playErrorSound(): void {
+    this.audioManager?.playSoundById(10); // Golpe recibido
   }
 }
