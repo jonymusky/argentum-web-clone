@@ -4,6 +4,16 @@ import { Player } from './Player.js';
 import { authService } from './services/AuthService.js';
 import { characterService } from './services/CharacterService.js';
 import { serverLogger, gameLogger, chatLogger, pvpLogger } from './utils/Logger.js';
+import { rateLimiter } from './utils/RateLimiter.js';
+import {
+  calculateDamage,
+  calculateDodge,
+  validateMovement,
+  validatePlayerName,
+  validateChatMessage,
+  isInRange,
+  sanitizeText
+} from './utils/GameValidation.js';
 import {
   ClientToServerEvents,
   ServerToClientEvents,
@@ -40,18 +50,35 @@ export class GameServer {
   private readonly SAVE_INTERVAL = 30000; // 30 segundos
   private saveTimer: NodeJS.Timeout | null = null;
   private isSupabaseEnabled: boolean = false;
+  private readonly MAX_CONNECTIONS = 500; // Límite de conexiones simultáneas
+  private lastMoveTime: Map<string, number> = new Map(); // Para validar velocidad de movimiento
+  private lastAttackTime: Map<string, number> = new Map(); // Para cooldown de ataques
 
   constructor(port: number = 3000) {
     this.PORT = port;
     this.httpServer = createServer();
-    // CORS: usar variable de entorno en producción, * solo para desarrollo
-    const corsOrigin = process.env.CORS_ORIGIN || '*';
+
+    // CORS: En producción DEBE configurarse explícitamente
+    const corsOrigin = process.env.CORS_ORIGIN;
+    const isProduction = process.env.NODE_ENV === 'production';
+
+    if (isProduction && !corsOrigin) {
+      serverLogger.warn('⚠️  CORS_ORIGIN no configurado en producción - usando restricción por defecto');
+    }
+
     this.io = new Server(this.httpServer, {
       cors: {
-        origin: corsOrigin,
-        methods: ['GET', 'POST']
+        origin: corsOrigin || (isProduction ? false : '*'),
+        methods: ['GET', 'POST'],
+        credentials: true
       },
-      transports: ['websocket', 'polling']
+      // En producción, preferir solo websocket (más seguro y eficiente)
+      transports: isProduction ? ['websocket'] : ['websocket', 'polling'],
+      // Limitar tamaño de paquetes
+      maxHttpBufferSize: 1e6, // 1MB máximo
+      // Timeout de conexión
+      pingTimeout: 30000,
+      pingInterval: 25000
     });
 
     // Verificar si Supabase está configurado
@@ -61,16 +88,37 @@ export class GameServer {
   }
 
   private setupEventHandlers(): void {
+    // Middleware para limitar conexiones
+    this.io.use((socket, next) => {
+      if (this.players.size >= this.MAX_CONNECTIONS) {
+        serverLogger.warn(`Conexión rechazada: límite de ${this.MAX_CONNECTIONS} alcanzado`);
+        return next(new Error('Servidor lleno'));
+      }
+      next();
+    });
+
     this.io.on('connection', (socket: TypedSocket) => {
       serverLogger.debug(`Socket conectado: ${socket.id}`);
+
+      // Inicializar tracking de tiempo
+      this.lastMoveTime.set(socket.id, Date.now());
+      this.lastAttackTime.set(socket.id, 0);
 
       // Auth handlers (solo si Supabase está habilitado)
       if (this.isSupabaseEnabled) {
         socket.on('auth:register', (data, callback) => {
+          if (!rateLimiter.isAllowed(socket.id, 'auth:register')) {
+            callback({ success: false, error: 'Demasiados intentos. Espera un momento.' });
+            return;
+          }
           this.handleRegister(socket, data, callback);
         });
 
         socket.on('auth:login', (data, callback) => {
+          if (!rateLimiter.isAllowed(socket.id, 'auth:login')) {
+            callback({ success: false, error: 'Demasiados intentos. Espera un momento.' });
+            return;
+          }
           this.handleLogin(socket, data, callback);
         });
 
@@ -101,10 +149,21 @@ export class GameServer {
       });
 
       socket.on('player:move', (data: MoveData) => {
+        if (!rateLimiter.isAllowed(socket.id, 'player:move')) return;
         this.handlePlayerMove(socket, data);
       });
 
       socket.on('chat:send', (text: string) => {
+        if (!rateLimiter.isAllowed(socket.id, 'chat:send')) {
+          socket.emit('chat:message', {
+            playerId: 'system',
+            playerName: 'Sistema',
+            text: 'Estás enviando mensajes muy rápido. Espera un momento.',
+            timestamp: Date.now(),
+            type: 'system'
+          });
+          return;
+        }
         this.handleChatMessage(socket, text);
       });
 
@@ -113,6 +172,7 @@ export class GameServer {
       });
 
       socket.on('spell:cast', (data: SpellCastData) => {
+        if (!rateLimiter.isAllowed(socket.id, 'spell:cast')) return;
         this.handleSpellCast(socket, data);
       });
 
@@ -136,12 +196,17 @@ export class GameServer {
         this.handleItemRespawn(socket, data);
       });
 
-      // PvP handler
+      // PvP handler con rate limiting
       socket.on('pvp:attack', (data: PvPAttackData) => {
+        if (!rateLimiter.isAllowed(socket.id, 'pvp:attack')) return;
         this.handlePvPAttack(socket, data);
       });
 
       socket.on('disconnect', () => {
+        // Limpiar datos de tracking
+        this.lastMoveTime.delete(socket.id);
+        this.lastAttackTime.delete(socket.id);
+        rateLimiter.removeClient(socket.id);
         this.handleDisconnect(socket);
       });
     });
@@ -162,8 +227,15 @@ export class GameServer {
       return;
     }
 
-    if (password.length < 6) {
-      callback({ success: false, error: 'La contraseña debe tener al menos 6 caracteres' });
+    // Validación de contraseña más estricta
+    if (password.length < 8) {
+      callback({ success: false, error: 'La contraseña debe tener al menos 8 caracteres' });
+      return;
+    }
+
+    // Requerir al menos una letra y un número
+    if (!/[a-zA-Z]/.test(password) || !/[0-9]/.test(password)) {
+      callback({ success: false, error: 'La contraseña debe contener letras y números' });
       return;
     }
 
@@ -463,17 +535,32 @@ export class GameServer {
     const player = this.players.get(socket.id);
     if (!player) return;
 
-    // Validar datos
+    // Validar tipos de datos
     if (typeof data.x !== 'number' || typeof data.y !== 'number') return;
+    if (!Number.isFinite(data.x) || !Number.isFinite(data.y)) return;
 
-    // Actualizar posición y mapa
-    player.updatePosition(data.x, data.y, data.direction, data.mapId);
+    // Calcular tiempo desde último movimiento
+    const now = Date.now();
+    const lastMove = this.lastMoveTime.get(socket.id) || now;
+    const deltaTime = now - lastMove;
+    this.lastMoveTime.set(socket.id, now);
 
-    // Broadcast a otros jugadores
+    // Validar movimiento (anti-teleport hack)
+    const validated = validateMovement(player, data.x, data.y, deltaTime);
+
+    if (!validated.valid) {
+      // Movimiento sospechoso - usar posición corregida
+      serverLogger.warn(`Movimiento sospechoso de ${player.name}: intentó moverse de (${player.x},${player.y}) a (${data.x},${data.y})`);
+    }
+
+    // Actualizar posición (validada o corregida)
+    player.updatePosition(validated.x, validated.y, data.direction, data.mapId);
+
+    // Broadcast a otros jugadores (con posición validada)
     socket.broadcast.emit('player:moved', {
       id: socket.id,
-      x: data.x,
-      y: data.y,
+      x: validated.x,
+      y: validated.y,
       direction: data.direction,
       mapId: data.mapId
     });
@@ -483,14 +570,14 @@ export class GameServer {
     const player = this.players.get(socket.id);
     if (!player) return;
 
-    // Validar mensaje
-    const trimmedText = text.trim();
-    if (!trimmedText || trimmedText.length > 200) return;
+    // Validar y sanitizar mensaje
+    const validation = validateChatMessage(text);
+    if (!validation.valid) return;
 
     const message: ChatMessageData = {
       playerId: socket.id,
-      playerName: player.name,
-      text: trimmedText,
+      playerName: sanitizeText(player.name), // Sanitizar nombre también
+      text: validation.sanitized,
       timestamp: Date.now(),
       type: 'normal'
     };
@@ -500,7 +587,8 @@ export class GameServer {
     // Broadcast a todos (incluyendo el emisor)
     this.io.emit('chat:message', message);
 
-    chatLogger.debug(`${player.name}: ${trimmedText}`);
+    // Log sin datos sensibles
+    chatLogger.debug(`[Chat] Mensaje de jugador ${socket.id.slice(0, 8)}...`);
   }
 
   private handleItemPickup(socket: TypedSocket, data: ItemPickupData): void {
@@ -576,15 +664,32 @@ export class GameServer {
     const player = this.players.get(socket.id);
     if (!player) return;
 
-    // Actualizar stats del jugador
-    player.updateStats(data.hp);
+    // SEGURIDAD: El cliente NO puede aumentar su HP
+    // Solo permitir reducción de HP (por daño de PvE)
+    // El servidor es la autoridad para HP
+    if (typeof data.hp !== 'number' || !Number.isFinite(data.hp)) return;
 
-    // Broadcast a otros jugadores
+    // Solo permitir que el HP baje, nunca que suba por request del cliente
+    const newHp = Math.min(data.hp, player.hp);
+
+    // No permitir HP negativo ni mayor que maxHp
+    const validatedHp = Math.max(0, Math.min(newHp, player.maxHp));
+
+    // Si el cliente intentó aumentar su HP, ignorar silenciosamente
+    if (data.hp > player.hp) {
+      serverLogger.warn(`Intento de hack HP detectado: ${player.name} intentó aumentar HP de ${player.hp} a ${data.hp}`);
+      return;
+    }
+
+    // Actualizar stats del jugador con valor validado
+    player.updateStats(validatedHp);
+
+    // Broadcast a otros jugadores con datos del servidor
     socket.broadcast.emit('player:hpUpdated', {
       playerId: socket.id,
-      hp: data.hp,
-      maxHp: data.maxHp,
-      mapId: data.mapId
+      hp: player.hp,       // Usar valor del servidor
+      maxHp: player.maxHp, // Usar valor del servidor
+      mapId: player.mapId  // Usar valor del servidor
     });
   }
 
@@ -598,7 +703,7 @@ export class GameServer {
   // ==================== PVP HANDLERS ====================
 
   // Safe zones: cities where PvP is not allowed
-  private readonly SAFE_ZONES = [1, 14, 19]; // Ullathorpe, Puerto Norte, Aldea Pescadores
+  private readonly SAFE_ZONES = [1, 14, 19, 22]; // Ullathorpe, Puerto Norte, Aldea Pescadores, Templo de los Antiguos
 
   private handlePvPAttack(socket: TypedSocket, data: PvPAttackData): void {
     const attacker = this.players.get(socket.id);
@@ -606,15 +711,41 @@ export class GameServer {
 
     if (!attacker || !target) return;
 
-    // Verify both players are on the same map
+    // Verificar cooldown de ataque (mínimo 500ms entre ataques)
+    const now = Date.now();
+    const lastAttack = this.lastAttackTime.get(socket.id) || 0;
+    if (now - lastAttack < 500) return;
+    this.lastAttackTime.set(socket.id, now);
+
+    // Verificar que ambos jugadores están en el mismo mapa (usar dato del servidor, NO del cliente)
     if (attacker.mapId !== target.mapId) return;
 
-    // Check if in safe zone
-    if (this.SAFE_ZONES.includes(attacker.mapId)) return;
+    // Verificar zona segura (usar mapId del servidor)
+    if (this.SAFE_ZONES.includes(attacker.mapId)) {
+      pvpLogger.debug(`Ataque bloqueado en zona segura: ${attacker.name} -> ${target.name}`);
+      return;
+    }
 
-    // Apply damage
-    const actualDamage = Math.min(data.damage, target.hp);
-    target.hp = Math.max(0, target.hp - data.damage);
+    // Verificar distancia (anti-hack de rango)
+    if (!isInRange(attacker, target, 3)) {
+      pvpLogger.debug(`Ataque fuera de rango: ${attacker.name} -> ${target.name}`);
+      return;
+    }
+
+    // Verificar si el objetivo esquiva
+    if (calculateDodge(target)) {
+      this.io.emit('pvp:dodged', {
+        attackerId: socket.id,
+        targetId: data.targetId,
+        mapId: attacker.mapId
+      });
+      return;
+    }
+
+    // SERVIDOR CALCULA EL DAÑO - NO confiar en data.damage del cliente
+    const serverCalculatedDamage = calculateDamage(attacker, target);
+    const actualDamage = Math.min(serverCalculatedDamage, target.hp);
+    target.hp = Math.max(0, target.hp - serverCalculatedDamage);
 
     // If attacker hit an innocent player, attacker becomes criminal
     if (!target.isCriminal && !attacker.isCriminal) {

@@ -127,6 +127,7 @@ export interface ServerToClientEvents {
   'pvp:attacked': (data: PvPAttackedData) => void;
   'pvp:criminalStatus': (data: CriminalStatusData) => void;
   'pvp:death': (data: PvPDeathData) => void;
+  'pvp:dodged': (data: PvPDodgedData) => void;
 }
 
 export interface ItemPickupData {
@@ -275,5 +276,11 @@ export interface PvPDeathData {
   victimName: string;
   killerId: string;
   killerName: string;
+  mapId: number;
+}
+
+export interface PvPDodgedData {
+  attackerId: string;
+  targetId: string;
   mapId: number;
 }

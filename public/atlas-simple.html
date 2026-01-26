@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Simple Atlas Generator</title>
+  <style>
+    body { background: #1a1a1a; color: #fff; font-family: monospace; padding: 20px; }
+    canvas { border: 1px solid #444; cursor: crosshair; }
+    .container { display: flex; gap: 20px; }
+    .panel { background: #222; padding: 15px; margin: 10px 0; border-radius: 5px; }
+    button { padding: 10px 20px; margin: 5px; background: #4a4; border: none; color: white; cursor: pointer; font-size: 14px; }
+    button:hover { background: #5b5; }
+    button.active { background: #48f; }
+    input { width: 60px; padding: 5px; background: #333; border: 1px solid #555; color: #fff; }
+    label { display: inline-block; width: 150px; }
+    textarea { width: 100%; height: 400px; background: #111; color: #0f0; border: 1px solid #333; font-family: monospace; font-size: 11px; }
+    .step { padding: 10px; margin: 5px 0; background: #333; border-left: 3px solid #666; }
+    .step.active { border-left-color: #4f4; background: #343; }
+    .step.done { border-left-color: #48f; }
+    .point { display: inline-block; width: 20px; height: 20px; border-radius: 50%; margin-right: 10px; }
+    .point.p1 { background: #f00; }
+    .point.p2 { background: #0f0; }
+    .point.p3 { background: #00f; }
+    #preview { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
+    #preview canvas { border: 1px solid #555; }
+    .info { color: #888; font-size: 12px; margin-top: 5px; }
+  </style>
+</head>
+<body>
+  <h1>Simple Atlas Generator - Wolf</h1>
+
+  <div class="container">
+    <div>
+      <div class="panel">
+        <div class="step active" id="step1">
+          <span class="point p1"></span>
+          <strong>Paso 1:</strong> Click en el <strong>centro del sprite 1</strong> (arriba-izquierda)
+        </div>
+        <div class="step" id="step2">
+          <span class="point p2"></span>
+          <strong>Paso 2:</strong> Click en el <strong>centro del sprite 2</strong> (a la derecha del 1)
+        </div>
+        <div class="step" id="step3">
+          <span class="point p3"></span>
+          <strong>Paso 3:</strong> Click en el <strong>centro del sprite debajo del 1</strong>
+        </div>
+      </div>
+
+      <canvas id="mainCanvas"></canvas>
+
+      <div class="panel">
+        <label>Ancho del sprite:</label>
+        <input type="number" id="spriteWidth" value="45"> px<br><br>
+        <label>Alto del sprite:</label>
+        <input type="number" id="spriteHeight" value="62"> px<br><br>
+        <label>Sprites por fila:</label>
+        <input type="number" id="spritesPerRow" value="6"><br><br>
+        <label>Cantidad de filas:</label>
+        <input type="number" id="numRows" value="12"><br><br>
+
+        <button onclick="generateAtlas()">Generar Atlas</button>
+        <button onclick="resetPoints()">Reset Puntos</button>
+      </div>
+    </div>
+
+    <div style="flex: 1; min-width: 400px;">
+      <h3>Preview de frames generados</h3>
+      <div id="preview"></div>
+
+      <h3>JSON del Atlas</h3>
+      <textarea id="output" readonly></textarea>
+
+      <button onclick="copyToClipboard()">Copiar JSON</button>
+      <button onclick="saveFile()">Guardar como wolf.json</button>
+    </div>
+  </div>
+
+  <script>
+    const img = new Image();
+    let points = [null, null, null]; // p1, p2, p3
+    let currentStep = 0;
+
+    img.crossOrigin = 'anonymous';
+    img.src = 'assets/creatures/wolf.png';
+
+    img.onload = () => {
+      const canvas = document.getElementById('mainCanvas');
+      canvas.width = img.width;
+      canvas.height = img.height;
+      redraw();
+    };
+
+    document.getElementById('mainCanvas').addEventListener('click', (e) => {
+      if (currentStep >= 3) return;
+
+      const rect = e.target.getBoundingClientRect();
+      const x = Math.round(e.clientX - rect.left);
+      const y = Math.round(e.clientY - rect.top);
+
+      points[currentStep] = { x, y };
+
+      document.getElementById(`step${currentStep + 1}`).classList.remove('active');
+      document.getElementById(`step${currentStep + 1}`).classList.add('done');
+
+      currentStep++;
+
+      if (currentStep < 3) {
+        document.getElementById(`step${currentStep + 1}`).classList.add('active');
+      }
+
+      redraw();
+
+      if (currentStep === 3) {
+        // Auto-calcular spacing
+        const spacingX = points[1].x - points[0].x;
+        const spacingY = points[2].y - points[0].y;
+        console.log(`Spacing calculado: X=${spacingX}, Y=${spacingY}`);
+      }
+    });
+
+    function redraw() {
+      const canvas = document.getElementById('mainCanvas');
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0);
+
+      const colors = ['#f00', '#0f0', '#00f'];
+      const labels = ['1', '2', '↓1'];
+
+      points.forEach((p, i) => {
+        if (p) {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 8, 0, Math.PI * 2);
+          ctx.fillStyle = colors[i];
+          ctx.fill();
+          ctx.fillStyle = '#fff';
+          ctx.font = 'bold 10px monospace';
+          ctx.fillText(labels[i], p.x - 4, p.y + 4);
+        }
+      });
+
+      // Si tenemos los 3 puntos, dibujar la grilla
+      if (points[0] && points[1] && points[2]) {
+        const spacingX = points[1].x - points[0].x;
+        const spacingY = points[2].y - points[0].y;
+        const w = parseInt(document.getElementById('spriteWidth').value);
+        const h = parseInt(document.getElementById('spriteHeight').value);
+        const cols = parseInt(document.getElementById('spritesPerRow').value);
+        const rows = parseInt(document.getElementById('numRows').value);
+
+        ctx.strokeStyle = 'rgba(255, 255, 0, 0.5)';
+        ctx.lineWidth = 1;
+
+        for (let row = 0; row < rows; row++) {
+          for (let col = 0; col < cols; col++) {
+            const cx = points[0].x + col * spacingX;
+            const cy = points[0].y + row * spacingY;
+            const x = cx - w / 2;
+            const y = cy - h / 2;
+
+            ctx.strokeRect(x, y, w, h);
+          }
+        }
+      }
+    }
+
+    function resetPoints() {
+      points = [null, null, null];
+      currentStep = 0;
+      document.querySelectorAll('.step').forEach((el, i) => {
+        el.classList.remove('done', 'active');
+        if (i === 0) el.classList.add('active');
+      });
+      redraw();
+    }
+
+    function generateAtlas() {
+      if (!points[0] || !points[1] || !points[2]) {
+        alert('Primero marca los 3 puntos de referencia');
+        return;
+      }
+
+      const spacingX = points[1].x - points[0].x;
+      const spacingY = points[2].y - points[0].y;
+      const w = parseInt(document.getElementById('spriteWidth').value);
+      const h = parseInt(document.getElementById('spriteHeight').value);
+      const cols = parseInt(document.getElementById('spritesPerRow').value);
+      const rows = parseInt(document.getElementById('numRows').value);
+
+      // Nombres de dirección basados en la fila
+      const dirNames = ['south', 'south', 'east', 'east', 'east', 'east', 'north', 'north', 'west', 'west', 'west', 'west'];
+
+      const atlas = {
+        frames: {},
+        meta: {
+          image: "wolf.png",
+          size: { w: img.width, h: img.height },
+          scale: 1
+        }
+      };
+
+      const preview = document.getElementById('preview');
+      preview.innerHTML = '';
+
+      let dirCount = {};
+
+      for (let row = 0; row < rows; row++) {
+        const dir = dirNames[row] || `row${row}`;
+        if (!dirCount[dir]) dirCount[dir] = 0;
+
+        for (let col = 0; col < cols; col++) {
+          const cx = points[0].x + col * spacingX;
+          const cy = points[0].y + row * spacingY;
+          const x = Math.round(cx - w / 2);
+          const y = Math.round(cy - h / 2);
+
+          // Verificar que esté dentro de la imagen
+          if (x < 0 || y < 0 || x + w > img.width || y + h > img.height) continue;
+
+          const frameName = `${dir}_${dirCount[dir]}`;
+          dirCount[dir]++;
+
+          atlas.frames[frameName] = {
+            frame: { x, y, w, h }
+          };
+
+          // Crear preview
+          if (row < 4 && col < 6) { // Solo primeros frames para preview
+            const pcanvas = document.createElement('canvas');
+            pcanvas.width = w;
+            pcanvas.height = h;
+            pcanvas.title = frameName;
+            const pctx = pcanvas.getContext('2d');
+            pctx.drawImage(img, x, y, w, h, 0, 0, w, h);
+            preview.appendChild(pcanvas);
+          }
+        }
+      }
+
+      document.getElementById('output').value = JSON.stringify(atlas, null, 2);
+
+      // También generar config para CreatureSprites
+      console.log('Config para CreatureSprites.ts:');
+      const config = {
+        walkSouth: Object.keys(atlas.frames).filter(k => k.startsWith('south_')),
+        walkEast: Object.keys(atlas.frames).filter(k => k.startsWith('east_')),
+        walkNorth: Object.keys(atlas.frames).filter(k => k.startsWith('north_')),
+        walkWest: Object.keys(atlas.frames).filter(k => k.startsWith('west_'))
+      };
+      console.log(JSON.stringify(config, null, 2));
+    }
+
+    // Re-dibujar cuando cambian los inputs
+    ['spriteWidth', 'spriteHeight', 'spritesPerRow', 'numRows'].forEach(id => {
+      document.getElementById(id).addEventListener('change', redraw);
+    });
+
+    function copyToClipboard() {
+      const text = document.getElementById('output').value;
+      navigator.clipboard.writeText(text);
+      alert('JSON copiado al clipboard');
+    }
+
+    function saveFile() {
+      const text = document.getElementById('output').value;
+      const blob = new Blob([text], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'wolf.json';
+      a.click();
+    }
+  </script>
+</body>
+</html>

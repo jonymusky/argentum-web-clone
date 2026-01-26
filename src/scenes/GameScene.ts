@@ -12,6 +12,8 @@ import {
 import { ItemSpawn, getItemDefinition, getItemColor, ItemDefinition } from '../config/ItemDefinitions';
 import { SpellDefinition, getSpellDefinition } from '../config/SpellDefinitions';
 import { getCreatureSoundType } from '../config/Creatures';
+import { CREATURE_SPRITES, getCreatureSpriteConfig } from '../config/CreatureSprites';
+import { getXpForLevel, getLevelUpRewards, MAX_LEVEL } from '../config/Experience';
 import { socketManager } from '../network/SocketManager';
 import { PlayerData, PlayerMovedData, ItemPickedUpData, SpellCastedData, EnemyDamageData, EnemyDeathData, MeleeAttackedData, PlayerHpUpdateData, ItemRespawnData, PvPAttackedData, CriminalStatusData, PvPDeathData } from '../network/types';
 import { AudioManager, initAudioManager, getAudioManager, MAP_MUSIC } from '../audio';
@@ -52,6 +54,8 @@ interface Entity {
   hpBar?: Phaser.GameObjects.Graphics;
   // Enemy AI properties
   attackDamage?: number;
+  minDamage?: number;
+  maxDamage?: number;
   attackRange?: number;
   aggroRange?: number;
   speed?: number;
@@ -59,6 +63,9 @@ interface Entity {
   lastAttackTime?: number;
   originalX?: number;
   originalY?: number;
+  // Aggro state - cuando recibe daño persigue sin importar distancia
+  isAggro?: boolean;
+  aggroTimeout?: number;  // Tiempo hasta que pierde aggro si no ve al jugador
   // Sound
   soundType?: string;
 }
@@ -1240,22 +1247,51 @@ export class GameScene extends Phaser.Scene {
       const enemyX = data.x * this.TILE_SIZE;
       const enemyY = data.y * this.TILE_SIZE;
 
-      // Obtener sprite específico del enemigo
-      const spriteKey = this.getEnemySpriteKey(data.name);
-      const sprite = this.add.sprite(enemyX, enemyY, spriteKey);
-      sprite.setScale(1.5);
+      // Intentar obtener configuración de sprite de criatura real
+      const creatureConfig = getCreatureSpriteConfig(data.name);
+      let sprite: Phaser.GameObjects.Sprite;
+      let nameOffsetY = -40;
+      let spriteScale = 1.5;
+
+      if (creatureConfig) {
+        // Usar sprite real del Argentum
+        const textureKey = `creature-${creatureConfig.file.replace('.png', '')}`;
+
+        if (this.textures.exists(textureKey)) {
+          sprite = this.add.sprite(enemyX, enemyY, textureKey, creatureConfig.animations.idle);
+          spriteScale = creatureConfig.scale ?? 0.5;
+          nameOffsetY = creatureConfig.nameOffsetY ?? -40;
+
+          // Iniciar animación idle
+          const idleAnim = `${data.name}-idle`;
+          if (this.anims.exists(idleAnim)) {
+            sprite.play(idleAnim);
+          }
+        } else {
+          // Fallback a sprite procedural
+          const spriteKey = this.getEnemySpriteKey(data.name);
+          sprite = this.add.sprite(enemyX, enemyY, spriteKey);
+        }
+      } else {
+        // Usar sprite procedural (fallback)
+        const spriteKey = this.getEnemySpriteKey(data.name);
+        sprite = this.add.sprite(enemyX, enemyY, spriteKey);
+      }
+
+      sprite.setScale(spriteScale);
       sprite.setDepth(10);
 
       // Añadir física al enemigo
       this.physics.add.existing(sprite);
       const body = sprite.body as Phaser.Physics.Arcade.Body;
-      body.setSize(24, 30);
+      const bodySize = creatureConfig ? Math.floor((creatureConfig.frameWidth ?? 50) * spriteScale * 0.6) : 24;
+      body.setSize(bodySize, bodySize);
       body.setCollideWorldBounds(true);
       body.setImmovable(false);
       this.enemyGroup.add(sprite);
 
       // Nombre del enemigo (rojo)
-      const nameText = this.add.text(enemyX, enemyY - 40, data.name, {
+      const nameText = this.add.text(enemyX, enemyY + nameOffsetY, data.name, {
         fontFamily: 'Arial',
         fontSize: '10px',
         color: '#ff4444',
@@ -1276,9 +1312,12 @@ export class GameScene extends Phaser.Scene {
       sprite.setData('index', index);
       sprite.setData('originalX', enemyX);
       sprite.setData('originalY', enemyY);
+      sprite.setData('creatureConfig', creatureConfig);
+      sprite.setData('nameOffsetY', nameOffsetY);
 
-      // Calcular daño basado en HP del enemigo
-      const attackDamage = Math.max(5, Math.floor(data.hp / 10));
+      // Usar daño del EnemyData o calcular basado en HP
+      const minDamage = data.minDamage ?? Math.max(3, Math.floor(data.hp / 15));
+      const maxDamage = data.maxDamage ?? Math.max(5, Math.floor(data.hp / 8));
 
       // Determinar tipo de sonido basado en el nombre del enemigo
       const soundType = this.getEnemySoundType(data.name);
@@ -1292,11 +1331,12 @@ export class GameScene extends Phaser.Scene {
         isEnemy: true,
         direction: 'south',
         hpBar,
-        attackDamage,
-        attackRange: 40,
-        aggroRange: 150,
+        minDamage,
+        maxDamage,
+        attackRange: data.attackRange ?? 40,
+        aggroRange: data.aggroRange ?? 150,
         speed: 60 + Math.random() * 30,
-        attackCooldown: 1500,
+        attackCooldown: data.attackCooldown ?? 1500,
         lastAttackTime: 0,
         originalX: enemyX,
         originalY: enemyY,
@@ -1975,6 +2015,8 @@ export class GameScene extends Phaser.Scene {
   private updateEnemyAI(time: number): void {
     if (this.isTransitioning) return;
 
+    const delta = 16; // Aproximadamente 60fps
+
     this.entities.forEach(entity => {
       if (!entity.isEnemy || entity.hp <= 0 || !entity.sprite.active) return;
 
@@ -1986,12 +2028,37 @@ export class GameScene extends Phaser.Scene {
         this.player.x, this.player.y
       );
 
-      const aggroRange = entity.aggroRange || 150;
-      const attackRange = entity.attackRange || 40;
-      const speed = entity.speed || 60;
+      const aggroRange = entity.aggroRange || 200;  // Rango base aumentado
+      const attackRange = entity.attackRange || 45;
+      const baseSpeed = entity.speed || 70;
+      const chaseSpeed = baseSpeed * 1.5;  // 50% más rápido cuando persigue
 
-      if (distToPlayer <= aggroRange) {
-        // Enemigo detectó al jugador - perseguir
+      let isMoving = false;
+      let newDirection: Direction = entity.direction;
+
+      // Determinar si debe perseguir
+      // - Si está en aggro (fue atacado), persigue sin importar distancia
+      // - Si está en rango de aggro, también persigue
+      const shouldChase = entity.isAggro || distToPlayer <= aggroRange;
+
+      if (shouldChase) {
+        // Reducir timeout de aggro si está activo
+        if (entity.isAggro && entity.aggroTimeout !== undefined) {
+          entity.aggroTimeout -= delta;
+          if (entity.aggroTimeout <= 0) {
+            entity.isAggro = false;
+            entity.aggroTimeout = undefined;
+          }
+        }
+
+        // Renovar aggro si el jugador está cerca
+        if (distToPlayer <= aggroRange) {
+          entity.isAggro = true;
+          entity.aggroTimeout = 8000; // Renovar 8 segundos
+        }
+
+        const currentSpeed = entity.isAggro ? chaseSpeed : baseSpeed;
+
         if (distToPlayer > attackRange) {
           // Moverse hacia el jugador
           const angle = Phaser.Math.Angle.Between(
@@ -1999,23 +2066,24 @@ export class GameScene extends Phaser.Scene {
             this.player.x, this.player.y
           );
           body.setVelocity(
-            Math.cos(angle) * speed,
-            Math.sin(angle) * speed
+            Math.cos(angle) * currentSpeed,
+            Math.sin(angle) * currentSpeed
           );
 
           // Actualizar dirección visual
           if (Math.abs(body.velocity.x) > Math.abs(body.velocity.y)) {
-            entity.direction = body.velocity.x > 0 ? 'east' : 'west';
+            newDirection = body.velocity.x > 0 ? 'east' : 'west';
           } else {
-            entity.direction = body.velocity.y > 0 ? 'south' : 'north';
+            newDirection = body.velocity.y > 0 ? 'south' : 'north';
           }
+          isMoving = true;
         } else {
           // En rango de ataque - detenerse y atacar
           body.setVelocity(0);
           this.enemyAttack(entity, time);
         }
       } else {
-        // Fuera de rango - volver a posición original o patrullar
+        // No hay aggro - volver a posición original
         const originalX = entity.originalX || entity.sprite.x;
         const originalY = entity.originalY || entity.sprite.y;
         const distToOrigin = Phaser.Math.Distance.Between(
@@ -2030,21 +2098,59 @@ export class GameScene extends Phaser.Scene {
             originalX, originalY
           );
           body.setVelocity(
-            Math.cos(angle) * speed * 0.5,
-            Math.sin(angle) * speed * 0.5
+            Math.cos(angle) * baseSpeed * 0.5,
+            Math.sin(angle) * baseSpeed * 0.5
           );
+          isMoving = true;
+
+          // Determinar dirección
+          if (Math.abs(body.velocity.x) > Math.abs(body.velocity.y)) {
+            newDirection = body.velocity.x > 0 ? 'east' : 'west';
+          } else {
+            newDirection = body.velocity.y > 0 ? 'south' : 'north';
+          }
         } else {
           // En posición - idle
           body.setVelocity(0);
         }
       }
 
+      // Actualizar dirección y animación
+      entity.direction = newDirection;
+      this.updateCreatureAnimation(entity, isMoving);
+
       // Actualizar posición del nombre y barra de HP
-      entity.nameText.setPosition(entity.sprite.x, entity.sprite.y - 40);
+      const nameOffsetY = entity.sprite.getData('nameOffsetY') ?? -40;
+      entity.nameText.setPosition(entity.sprite.x, entity.sprite.y + nameOffsetY);
       if (entity.hpBar) {
         this.updateEnemyHpBar(entity.hpBar, entity.sprite.x, entity.sprite.y, entity.hp, entity.maxHp);
       }
     });
+  }
+
+  private updateCreatureAnimation(entity: Entity, isMoving: boolean): void {
+    // Verificar si la criatura tiene configuración de sprite real
+    const creatureConfig = entity.sprite.getData('creatureConfig');
+    if (!creatureConfig) return; // Sprite procedural, no tiene animaciones
+
+    const animKey = isMoving
+      ? `${entity.name}-walk-${entity.direction}`
+      : `${entity.name}-idle`;
+
+    // Solo cambiar animación si es diferente a la actual
+    if (this.anims.exists(animKey)) {
+      const currentAnim = entity.sprite.anims.currentAnim;
+      if (!currentAnim || currentAnim.key !== animKey) {
+        entity.sprite.play(animKey);
+      }
+    }
+
+    // Flip horizontal para oeste (algunos sprites solo tienen este/oeste)
+    if (entity.direction === 'west') {
+      entity.sprite.setFlipX(true);
+    } else if (entity.direction === 'east') {
+      entity.sprite.setFlipX(false);
+    }
   }
 
   private enemyAttack(entity: Entity, time: number): void {
@@ -2054,7 +2160,16 @@ export class GameScene extends Phaser.Scene {
     if (time - lastAttack < cooldown) return;
 
     entity.lastAttackTime = time;
-    const damage = entity.attackDamage || 5;
+
+    // Calcular daño variable entre minDamage y maxDamage
+    const minDmg = entity.minDamage ?? 3;
+    const maxDmg = entity.maxDamage ?? 8;
+    const baseDamage = Math.floor(Math.random() * (maxDmg - minDmg + 1)) + minDmg;
+
+    // Aplicar reducción por defensa del jugador
+    const equipBonuses = this.getEquipmentBonuses();
+    const damageReduction = Math.min(equipBonuses.defense * 0.5, baseDamage * 0.7); // Max 70% reducción
+    const damage = Math.max(1, Math.floor(baseDamage - damageReduction)); // Mínimo 1 de daño
 
     // Efecto visual de ataque
     entity.sprite.setTint(0xff6666);
@@ -2283,12 +2398,21 @@ export class GameScene extends Phaser.Scene {
       );
 
       if (dist < 60) {
-        this.damageEnemy(entity, 10 + Math.floor(Math.random() * 10));
+        // Daño base + bonificador de equipo
+        const equipBonuses = this.getEquipmentBonuses();
+        const baseDamage = 10 + Math.floor(Math.random() * 10);
+        const totalDamage = baseDamage + equipBonuses.attack;
+        this.damageEnemy(entity, totalDamage);
       }
     });
 
     // Verificar colisión con jugadores (PvP)
     this.tryPvPAttack(attackX, attackY);
+  }
+
+  // Obtener bonificadores de equipamiento desde el registry
+  private getEquipmentBonuses(): { attack: number; defense: number; magicPower: number } {
+    return this.registry.get('equipmentBonuses') || { attack: 0, defense: 0, magicPower: 0 };
   }
 
   private castSpell(): void {
@@ -2340,7 +2464,11 @@ export class GameScene extends Phaser.Scene {
           );
 
           if (dist < 30) {
-            this.damageEnemy(entity, 15 + Math.floor(Math.random() * 15));
+            // Daño base de hechizo + bonificador de poder mágico
+            const equipBonuses = this.getEquipmentBonuses();
+            const baseDamage = 15 + Math.floor(Math.random() * 15);
+            const totalDamage = baseDamage + Math.floor(equipBonuses.magicPower * 1.5);
+            this.damageEnemy(entity, totalDamage);
             spell.destroy();
           }
         });
@@ -2381,18 +2509,44 @@ export class GameScene extends Phaser.Scene {
       return;
     }
 
+    // Si el hechizo es de auto-objetivo (self), lanzar inmediatamente
+    if (spell.targetType === 'self') {
+      // Verificar maná
+      if (this.playerState.mana < spell.manaCost) {
+        this.events.emit('chat:message', {
+          text: 'No tienes suficiente maná',
+          color: '#ff4444'
+        });
+        return;
+      }
+
+      // Gastar maná y establecer cooldown
+      this.playerState.mana -= spell.manaCost;
+      this.spellCooldowns.set(this.selectedSpellId, now);
+      this.emitStats();
+
+      // Efecto visual
+      this.player.setTint(spell.effectColor);
+      this.time.delayedCall(150, () => this.player.clearTint());
+
+      if (spell.type === 'heal') {
+        this.castHealSpell(spell);
+      }
+      return;
+    }
+
     // Convertir posición del click a coordenadas del mundo
     const worldPoint = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
     const targetX = worldPoint.x;
     const targetY = worldPoint.y;
 
-    // Verificar rango
+    // Verificar rango (solo para hechizos con objetivo)
     const distToTarget = Phaser.Math.Distance.Between(
       this.player.x, this.player.y,
       targetX, targetY
     );
 
-    if (distToTarget > spell.range) {
+    if (spell.range > 0 && distToTarget > spell.range) {
       this.events.emit('chat:message', {
         text: 'Fuera de rango',
         color: '#ff8800'
@@ -2418,12 +2572,6 @@ export class GameScene extends Phaser.Scene {
     // Efecto visual en el jugador
     this.player.setTint(spell.effectColor);
     this.time.delayedCall(150, () => this.player.clearTint());
-
-    // Si el hechizo es de curación (self)
-    if (spell.type === 'heal' && spell.targetType === 'self') {
-      this.castHealSpell(spell);
-      return;
-    }
 
     // Si es instantáneo (sin proyectil)
     if (!spell.projectileSpeed || spell.projectileSpeed === 0) {
@@ -2568,6 +2716,10 @@ export class GameScene extends Phaser.Scene {
   private damageEnemy(entity: Entity, damage: number): void {
     entity.hp -= damage;
 
+    // AGGRO: El enemigo ahora persigue al jugador sin importar distancia
+    entity.isAggro = true;
+    entity.aggroTimeout = 10000; // 10 segundos de aggro
+
     // Obtener índice del enemigo para sincronización
     const enemyIndex = this.entities.indexOf(entity);
 
@@ -2644,21 +2796,29 @@ export class GameScene extends Phaser.Scene {
       this.audioManager?.playSFX('enemy_death');
     }
 
-    // Verificar level up
-    const expToLevel = 100 * this.playerState.level;
-    if (this.playerState.exp >= expToLevel) {
-      this.playerState.exp -= expToLevel;
-      this.playerState.level++;
-      this.playerState.maxHp += 10;
-      this.playerState.hp = this.playerState.maxHp;
-      this.playerState.maxMana += 5;
-      this.playerState.mana = this.playerState.maxMana;
+    // Verificar level up usando tabla oficial de Argentum Online
+    if (this.playerState.level < MAX_LEVEL) {
+      const expToLevel = getXpForLevel(this.playerState.level + 1);
+      if (this.playerState.exp >= expToLevel) {
+        this.playerState.exp -= expToLevel;
+        this.playerState.level++;
 
-      this.audioManager?.playActionSound('levelUp');
-      this.events.emit('chat:message', {
-        text: `¡Subiste al nivel ${this.playerState.level}!`,
-        color: '#ffd700'
-      });
+        // Obtener recompensas según clase (por defecto warrior)
+        const playerClass = this.registry.get('playerClass') || 'warrior';
+        const rewards = getLevelUpRewards(this.playerState.level, playerClass);
+
+        // Aplicar recompensas de HP y Mana
+        this.playerState.maxHp += rewards.hpBonus;
+        this.playerState.hp = this.playerState.maxHp;
+        this.playerState.maxMana += rewards.manaBonus;
+        this.playerState.mana = this.playerState.maxMana;
+
+        this.audioManager?.playActionSound('levelUp');
+        this.events.emit('chat:message', {
+          text: `¡Subiste al nivel ${this.playerState.level}! (+${rewards.hpBonus} HP, +${rewards.manaBonus} Mana)`,
+          color: '#ffd700'
+        });
+      }
     }
 
     this.emitStats();
@@ -2763,13 +2923,18 @@ export class GameScene extends Phaser.Scene {
   }
 
   private emitStats(): void {
+    // Usar tabla oficial de XP de Argentum Online
+    const expToLevel = this.playerState.level < MAX_LEVEL
+      ? getXpForLevel(this.playerState.level + 1)
+      : 0;
+
     this.events.emit('player:stats', {
       hp: this.playerState.hp,
       maxHp: this.playerState.maxHp,
       mana: this.playerState.mana,
       maxMana: this.playerState.maxMana,
       exp: this.playerState.exp,
-      expToLevel: 100 * this.playerState.level,
+      expToLevel,
       level: this.playerState.level,
       gold: this.playerState.gold
     });
@@ -2815,8 +2980,10 @@ export class GameScene extends Phaser.Scene {
       );
 
       if (dist < 60) {
-        // Calculate damage (base damage + random)
-        const damage = 10 + Math.floor(Math.random() * 10);
+        // Calculate damage (base damage + equipment bonus)
+        const equipBonuses = this.getEquipmentBonuses();
+        const baseDamage = 10 + Math.floor(Math.random() * 10);
+        const damage = baseDamage + equipBonuses.attack;
 
         // Send attack to server
         socketManager.sendPvPAttack({

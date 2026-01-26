@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Atlas Generator - Row Groups</title>
+  <style>
+    body { background: #1a1a1a; color: #fff; font-family: monospace; padding: 20px; }
+    canvas { border: 1px solid #444; cursor: crosshair; }
+    .container { display: flex; gap: 20px; }
+    .panel { background: #222; padding: 15px; margin: 10px 0; border-radius: 5px; }
+    button { padding: 8px 16px; margin: 5px; background: #4a4; border: none; color: white; cursor: pointer; }
+    button:hover { background: #5b5; }
+    button.small { padding: 4px 8px; font-size: 11px; }
+    button.danger { background: #a44; }
+    input { width: 50px; padding: 3px; background: #333; border: 1px solid #555; color: #fff; }
+    input.name { width: 80px; }
+    textarea { width: 100%; height: 300px; background: #111; color: #0f0; border: 1px solid #333; font-family: monospace; font-size: 10px; }
+    .group { background: #2a2a2a; padding: 10px; margin: 5px 0; border-left: 3px solid #48f; }
+    .group-header { display: flex; justify-content: space-between; align-items: center; }
+    table { width: 100%; border-collapse: collapse; margin: 10px 0; }
+    td, th { padding: 5px; border: 1px solid #444; text-align: left; font-size: 11px; }
+    th { background: #333; }
+    #preview { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 10px; max-height: 300px; overflow-y: auto; }
+    #preview canvas { border: 1px solid #555; }
+    .color-box { display: inline-block; width: 15px; height: 15px; margin-right: 5px; vertical-align: middle; }
+  </style>
+</head>
+<body>
+  <h2>Atlas Generator - Grupos de Filas</h2>
+  <p>Define cada grupo de filas con su propio espaciado. Click en la imagen para marcar puntos de referencia.</p>
+
+  <div class="container">
+    <div>
+      <canvas id="mainCanvas"></canvas>
+
+      <div class="panel">
+        <strong>Modo:</strong>
+        <button id="btnP1" onclick="setMode('p1')">Marcar P1 (inicio)</button>
+        <button id="btnP2" onclick="setMode('p2')">Marcar P2 (horizontal)</button>
+        <button id="btnP3" onclick="setMode('p3')">Marcar P3 (vertical)</button>
+      </div>
+    </div>
+
+    <div style="flex: 1; min-width: 500px;">
+      <div class="panel">
+        <div class="group-header">
+          <strong>Grupos de Filas</strong>
+          <button onclick="addGroup()">+ Agregar Grupo</button>
+        </div>
+        <div id="groups"></div>
+      </div>
+
+      <div class="panel">
+        <button onclick="generateAtlas()">GENERAR ATLAS JSON</button>
+        <button onclick="copyJSON()">Copiar JSON</button>
+      </div>
+
+      <h4>Preview</h4>
+      <div id="preview"></div>
+
+      <h4>JSON Output</h4>
+      <textarea id="output" readonly></textarea>
+    </div>
+  </div>
+
+  <script>
+    const img = new Image();
+    const colors = ['#f44', '#4f4', '#44f', '#ff4', '#f4f', '#4ff'];
+    let mode = null;
+    let selectedGroup = 0;
+    let groups = [
+      { name: 'south', rows: 2, cols: 6, p1: null, p2: null, p3: null, w: 45, h: 65 },
+      { name: 'east', rows: 4, cols: 5, p1: null, p2: null, p3: null, w: 95, h: 60 },
+      { name: 'north', rows: 2, cols: 5, p1: null, p2: null, p3: null, w: 45, h: 65 },
+      { name: 'west', rows: 4, cols: 3, p1: null, p2: null, p3: null, w: 95, h: 60 }
+    ];
+
+    img.crossOrigin = 'anonymous';
+    img.src = 'assets/creatures/wolf.png';
+
+    img.onload = () => {
+      const canvas = document.getElementById('mainCanvas');
+      canvas.width = img.width;
+      canvas.height = img.height;
+      renderGroups();
+      redraw();
+    };
+
+    function setMode(m) {
+      mode = m;
+      document.querySelectorAll('.panel button').forEach(b => b.style.background = '');
+      if (m) document.getElementById('btn' + m.toUpperCase()).style.background = '#48f';
+    }
+
+    document.getElementById('mainCanvas').addEventListener('click', (e) => {
+      if (!mode) return;
+
+      const rect = e.target.getBoundingClientRect();
+      const x = Math.round(e.clientX - rect.left);
+      const y = Math.round(e.clientY - rect.top);
+
+      const g = groups[selectedGroup];
+      if (mode === 'p1') g.p1 = { x, y };
+      if (mode === 'p2') g.p2 = { x, y };
+      if (mode === 'p3') g.p3 = { x, y };
+
+      renderGroups();
+      redraw();
+    });
+
+    function addGroup() {
+      groups.push({ name: 'group' + groups.length, rows: 2, cols: 6, p1: null, p2: null, p3: null, w: 50, h: 60 });
+      renderGroups();
+    }
+
+    function removeGroup(i) {
+      groups.splice(i, 1);
+      if (selectedGroup >= groups.length) selectedGroup = groups.length - 1;
+      renderGroups();
+      redraw();
+    }
+
+    function selectGroup(i) {
+      selectedGroup = i;
+      renderGroups();
+    }
+
+    function updateGroup(i, field, value) {
+      if (field === 'rows' || field === 'cols' || field === 'w' || field === 'h') {
+        groups[i][field] = parseInt(value) || 0;
+      } else {
+        groups[i][field] = value;
+      }
+      redraw();
+    }
+
+    function renderGroups() {
+      const container = document.getElementById('groups');
+      container.innerHTML = '';
+
+      groups.forEach((g, i) => {
+        const selected = i === selectedGroup;
+        const div = document.createElement('div');
+        div.className = 'group';
+        div.style.borderColor = colors[i % colors.length];
+        if (selected) div.style.background = '#333';
+
+        div.innerHTML = `
+          <div class="group-header">
+            <span>
+              <span class="color-box" style="background:${colors[i % colors.length]}"></span>
+              <input class="name" value="${g.name}" onchange="updateGroup(${i}, 'name', this.value)">
+              ${selected ? '(seleccionado)' : ''}
+            </span>
+            <span>
+              <button class="small" onclick="selectGroup(${i})">Seleccionar</button>
+              <button class="small danger" onclick="removeGroup(${i})">X</button>
+            </span>
+          </div>
+          <table>
+            <tr>
+              <td>Filas: <input type="number" value="${g.rows}" onchange="updateGroup(${i}, 'rows', this.value)"></td>
+              <td>Columnas: <input type="number" value="${g.cols}" onchange="updateGroup(${i}, 'cols', this.value)"></td>
+              <td>Ancho: <input type="number" value="${g.w}" onchange="updateGroup(${i}, 'w', this.value)"></td>
+              <td>Alto: <input type="number" value="${g.h}" onchange="updateGroup(${i}, 'h', this.value)"></td>
+            </tr>
+            <tr>
+              <td colspan="2">P1: ${g.p1 ? `(${g.p1.x}, ${g.p1.y})` : 'no definido'}</td>
+              <td>P2: ${g.p2 ? `(${g.p2.x}, ${g.p2.y})` : 'no definido'}</td>
+              <td>P3: ${g.p3 ? `(${g.p3.y})` : 'no definido'}</td>
+            </tr>
+          </table>
+        `;
+        container.appendChild(div);
+      });
+    }
+
+    function redraw() {
+      const canvas = document.getElementById('mainCanvas');
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0);
+
+      groups.forEach((g, gi) => {
+        const color = colors[gi % colors.length];
+
+        // Dibujar puntos
+        if (g.p1) {
+          ctx.beginPath();
+          ctx.arc(g.p1.x, g.p1.y, 6, 0, Math.PI * 2);
+          ctx.fillStyle = color;
+          ctx.fill();
+          ctx.fillStyle = '#fff';
+          ctx.font = '10px monospace';
+          ctx.fillText('1', g.p1.x - 3, g.p1.y + 3);
+        }
+        if (g.p2) {
+          ctx.beginPath();
+          ctx.arc(g.p2.x, g.p2.y, 6, 0, Math.PI * 2);
+          ctx.fillStyle = color;
+          ctx.fill();
+          ctx.fillStyle = '#fff';
+          ctx.fillText('2', g.p2.x - 3, g.p2.y + 3);
+        }
+        if (g.p3) {
+          ctx.beginPath();
+          ctx.arc(g.p3.x, g.p3.y, 6, 0, Math.PI * 2);
+          ctx.fillStyle = color;
+          ctx.fill();
+          ctx.fillStyle = '#fff';
+          ctx.fillText('3', g.p3.x - 3, g.p3.y + 3);
+        }
+
+        // Dibujar grilla si tenemos los 3 puntos
+        if (g.p1 && g.p2 && g.p3 && g.rows > 0 && g.cols > 0) {
+          const spacingX = g.cols > 1 ? (g.p2.x - g.p1.x) : g.w;
+          const spacingY = g.rows > 1 ? (g.p3.y - g.p1.y) : g.h;
+
+          ctx.strokeStyle = color + '80';
+          ctx.lineWidth = 1;
+
+          for (let row = 0; row < g.rows; row++) {
+            for (let col = 0; col < g.cols; col++) {
+              const cx = g.p1.x + col * spacingX;
+              const cy = g.p1.y + row * spacingY;
+              const x = cx - g.w / 2;
+              const y = cy - g.h / 2;
+              ctx.strokeRect(x, y, g.w, g.h);
+            }
+          }
+        }
+      });
+    }
+
+    function generateAtlas() {
+      const atlas = {
+        frames: {},
+        meta: { image: "wolf.png", size: { w: img.width, h: img.height }, scale: 1 }
+      };
+
+      const preview = document.getElementById('preview');
+      preview.innerHTML = '';
+
+      groups.forEach((g, gi) => {
+        if (!g.p1 || !g.p2 || !g.p3) return;
+
+        const spacingX = g.cols > 1 ? (g.p2.x - g.p1.x) : g.w;
+        const spacingY = g.rows > 1 ? (g.p3.y - g.p1.y) : g.h;
+
+        for (let row = 0; row < g.rows; row++) {
+          for (let col = 0; col < g.cols; col++) {
+            const cx = g.p1.x + col * spacingX;
+            const cy = g.p1.y + row * spacingY;
+            const x = Math.round(cx - g.w / 2);
+            const y = Math.round(cy - g.h / 2);
+
+            if (x < 0 || y < 0 || x + g.w > img.width || y + g.h > img.height) continue;
+
+            const frameNum = row * g.cols + col;
+            const frameName = `${g.name}_${frameNum}`;
+
+            atlas.frames[frameName] = { frame: { x, y, w: g.w, h: g.h } };
+
+            // Preview (solo primeros de cada grupo)
+            if (frameNum < 6) {
+              const pc = document.createElement('canvas');
+              pc.width = g.w;
+              pc.height = g.h;
+              pc.title = frameName;
+              pc.style.border = `2px solid ${colors[gi % colors.length]}`;
+              const pctx = pc.getContext('2d');
+              pctx.drawImage(img, x, y, g.w, g.h, 0, 0, g.w, g.h);
+              preview.appendChild(pc);
+            }
+          }
+        }
+      });
+
+      document.getElementById('output').value = JSON.stringify(atlas, null, 2);
+
+      // También mostrar config
+      console.log('=== CONFIG PARA CreatureSprites.ts ===');
+      groups.forEach(g => {
+        const frames = [];
+        for (let i = 0; i < g.rows * g.cols; i++) {
+          frames.push(`'${g.name}_${i}'`);
+        }
+        console.log(`walk${g.name.charAt(0).toUpperCase() + g.name.slice(1)}: [${frames.join(', ')}],`);
+      });
+    }
+
+    function copyJSON() {
+      navigator.clipboard.writeText(document.getElementById('output').value);
+      alert('Copiado!');
+    }
+  </script>
+</body>
+</html>

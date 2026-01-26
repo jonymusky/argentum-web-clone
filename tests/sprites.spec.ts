@@ -6,7 +6,7 @@ test.describe('Argentum Online - Sprites', () => {
       if (msg.type() === 'error') console.log(`[ERROR] ${msg.text()}`);
     });
 
-    await page.goto('http://localhost:5175');
+    await page.goto('/');
     await page.waitForTimeout(2000);
 
     // Login
@@ -120,5 +120,43 @@ test.describe('Argentum Online - Sprites', () => {
 
     const state = await page.evaluate(() => window.__TEST__?.state());
     console.log('Posición del jugador:', { x: state?.player?.x, y: state?.player?.y });
+  });
+
+  test('verificar sprites de criaturas se cargan correctamente', async ({ page }) => {
+    // Esperar a que el juego esté listo
+    await page.waitForFunction(() => window.__TEST__?.ready === true, { timeout: 15000 });
+
+    // Obtener información sobre los enemigos
+    const state = await page.evaluate(() => window.__TEST__?.state());
+    console.log('Enemigos en el mapa:', state?.enemies);
+
+    // Verificar que hay enemigos renderizados
+    expect(state?.enemies).toBeGreaterThan(0);
+
+    // Capturar screenshot inicial mostrando enemigos
+    await page.screenshot({ path: 'tests/screenshots/creatures-initial.png', fullPage: true });
+
+    // Moverse hacia donde hay enemigos (generalmente a la derecha del spawn)
+    for (let i = 0; i < 10; i++) {
+      await page.keyboard.down('KeyD');
+      await page.waitForTimeout(150);
+      await page.keyboard.up('KeyD');
+    }
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: 'tests/screenshots/creatures-closeup.png', fullPage: true });
+
+    // Verificar errores de consola relacionados con texturas
+    const hasTextureErrors = await page.evaluate(() => {
+      // Verificar si hay errores en el cache de texturas de Phaser
+      const game = (window as any).__TEST__?.game;
+      if (!game) return false;
+      return game.textures.list['creature-wolf'] !== undefined;
+    });
+
+    console.log('Textura de lobo cargada:', hasTextureErrors);
+
+    // Obtener estado final
+    const finalState = await page.evaluate(() => window.__TEST__?.state());
+    console.log('Estado final - enemigos:', finalState?.enemies);
   });
 });

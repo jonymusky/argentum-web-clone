@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Atlas Generator - Argentum Online</title>
+  <style>
+    body { background: #1a1a1a; color: #fff; font-family: monospace; padding: 20px; }
+    .container { display: flex; gap: 20px; flex-wrap: wrap; }
+    canvas { border: 1px solid #444; background: #000; cursor: crosshair; }
+    .panel { background: #222; padding: 15px; margin: 10px 0; }
+    button { padding: 8px 16px; margin: 5px; background: #4a4; border: none; color: white; cursor: pointer; }
+    button:hover { background: #5b5; }
+    button.danger { background: #a44; }
+    textarea { width: 100%; height: 300px; background: #111; color: #0f0; border: 1px solid #333; font-family: monospace; font-size: 11px; }
+    .frame-list { max-height: 400px; overflow-y: auto; }
+    .frame-item { padding: 5px; margin: 2px; background: #333; display: flex; align-items: center; gap: 10px; }
+    .frame-item canvas { width: 50px; height: 50px; object-fit: contain; }
+    .frame-item.selected { background: #454; border: 1px solid #ff0; }
+    input[type="number"] { width: 60px; background: #333; border: 1px solid #555; color: #fff; padding: 3px; }
+    .instructions { background: #333; padding: 10px; margin-bottom: 20px; }
+    #status { color: #ff0; margin: 10px 0; }
+  </style>
+</head>
+<body>
+  <h1>Wolf Sprite Atlas Generator</h1>
+
+  <div class="instructions">
+    <strong>Instrucciones:</strong><br>
+    1. Click en la esquina superior-izquierda de un sprite<br>
+    2. Click en la esquina inferior-derecha del mismo sprite<br>
+    3. Asigna un nombre (ej: "south_0", "east_1")<br>
+    4. Repite para todos los sprites<br>
+    5. Genera el JSON y cópialo
+  </div>
+
+  <div class="container">
+    <div>
+      <h3>Spritesheet (click para marcar frames)</h3>
+      <canvas id="mainCanvas"></canvas>
+      <div id="status">Cargando imagen...</div>
+
+      <div class="panel">
+        <button onclick="autoDetectAll()">Auto-Detectar Todos los Sprites</button>
+        <button onclick="clearFrames()" class="danger">Limpiar Todo</button>
+      </div>
+    </div>
+
+    <div style="flex: 1; min-width: 400px;">
+      <h3>Frames Detectados (<span id="frameCount">0</span>)</h3>
+      <div class="frame-list" id="frameList"></div>
+
+      <div class="panel">
+        <button onclick="generateJSON()">Generar Atlas JSON</button>
+        <button onclick="generateConfig()">Generar CreatureSprites Config</button>
+      </div>
+
+      <h3>Output</h3>
+      <textarea id="output" readonly></textarea>
+    </div>
+  </div>
+
+  <script>
+    const img = new Image();
+    let frames = [];
+    let clickState = 0; // 0: waiting for first click, 1: waiting for second click
+    let tempStart = null;
+
+    img.crossOrigin = 'anonymous';
+    img.src = 'assets/creatures/wolf.png';
+
+    img.onload = () => {
+      const canvas = document.getElementById('mainCanvas');
+      canvas.width = img.width;
+      canvas.height = img.height;
+      document.getElementById('status').textContent = `Imagen cargada: ${img.width}x${img.height}`;
+      redraw();
+    };
+
+    document.getElementById('mainCanvas').addEventListener('click', (e) => {
+      const rect = e.target.getBoundingClientRect();
+      const x = Math.round(e.clientX - rect.left);
+      const y = Math.round(e.clientY - rect.top);
+
+      if (clickState === 0) {
+        tempStart = { x, y };
+        clickState = 1;
+        document.getElementById('status').textContent = `Inicio: (${x}, ${y}) - Ahora click en esquina inferior-derecha`;
+      } else {
+        const frame = {
+          name: `frame_${frames.length}`,
+          x: Math.min(tempStart.x, x),
+          y: Math.min(tempStart.y, y),
+          w: Math.abs(x - tempStart.x),
+          h: Math.abs(y - tempStart.y)
+        };
+
+        if (frame.w > 5 && frame.h > 5) {
+          frames.push(frame);
+          updateFrameList();
+        }
+
+        clickState = 0;
+        tempStart = null;
+        document.getElementById('status').textContent = `Frame agregado. Total: ${frames.length}`;
+      }
+      redraw();
+    });
+
+    function redraw() {
+      const canvas = document.getElementById('mainCanvas');
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0);
+
+      // Draw existing frames
+      frames.forEach((f, i) => {
+        ctx.strokeStyle = '#0f0';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(f.x, f.y, f.w, f.h);
+        ctx.fillStyle = '#0f0';
+        ctx.font = '10px monospace';
+        ctx.fillText(i, f.x + 2, f.y + 12);
+      });
+
+      // Draw temp selection
+      if (tempStart) {
+        ctx.fillStyle = 'rgba(255, 255, 0, 0.3)';
+        ctx.fillRect(tempStart.x - 2, tempStart.y - 2, 5, 5);
+      }
+    }
+
+    function updateFrameList() {
+      const list = document.getElementById('frameList');
+      list.innerHTML = '';
+      document.getElementById('frameCount').textContent = frames.length;
+
+      frames.forEach((frame, i) => {
+        const div = document.createElement('div');
+        div.className = 'frame-item';
+
+        // Mini preview
+        const preview = document.createElement('canvas');
+        preview.width = 50;
+        preview.height = 50;
+        const pctx = preview.getContext('2d');
+        const scale = Math.min(50 / frame.w, 50 / frame.h);
+        const pw = frame.w * scale;
+        const ph = frame.h * scale;
+        pctx.drawImage(img, frame.x, frame.y, frame.w, frame.h, (50-pw)/2, (50-ph)/2, pw, ph);
+
+        div.innerHTML = `
+          <span>#${i}</span>
+          <input type="text" value="${frame.name}" onchange="frames[${i}].name = this.value" style="width: 100px">
+          <span>x:${frame.x} y:${frame.y}</span>
+          <span>${frame.w}x${frame.h}</span>
+          <button onclick="removeFrame(${i})" style="padding: 2px 8px; background: #a44;">X</button>
+        `;
+        div.prepend(preview);
+        list.appendChild(div);
+      });
+    }
+
+    function removeFrame(i) {
+      frames.splice(i, 1);
+      updateFrameList();
+      redraw();
+    }
+
+    function clearFrames() {
+      if (confirm('¿Borrar todos los frames?')) {
+        frames = [];
+        updateFrameList();
+        redraw();
+      }
+    }
+
+    function autoDetectAll() {
+      const canvas = document.createElement('canvas');
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      const imageData = ctx.getImageData(0, 0, img.width, img.height);
+      const data = imageData.data;
+
+      frames = [];
+
+      // Find all rows
+      const rows = [];
+      let currentRow = null;
+
+      for (let y = 0; y < img.height; y++) {
+        let rowHasContent = false;
+        for (let x = 0; x < img.width; x++) {
+          const idx = (y * img.width + x) * 4;
+          if (data[idx + 3] > 30) {
+            rowHasContent = true;
+            break;
+          }
+        }
+
+        if (rowHasContent) {
+          if (!currentRow) currentRow = { startY: y, endY: y };
+          else currentRow.endY = y;
+        } else if (currentRow) {
+          if (currentRow.endY - currentRow.startY > 20) rows.push(currentRow);
+          currentRow = null;
+        }
+      }
+      if (currentRow && currentRow.endY - currentRow.startY > 20) rows.push(currentRow);
+
+      // For each row, find sprites
+      const directions = ['south', 'east', 'north', 'west'];
+
+      rows.forEach((row, rowIdx) => {
+        const sprites = [];
+        let currentSprite = null;
+
+        for (let x = 0; x < img.width; x++) {
+          let colHasContent = false;
+          for (let y = row.startY; y <= row.endY; y++) {
+            const idx = (y * img.width + x) * 4;
+            if (data[idx + 3] > 30) {
+              colHasContent = true;
+              break;
+            }
+          }
+
+          if (colHasContent) {
+            if (!currentSprite) currentSprite = { startX: x, endX: x };
+            else currentSprite.endX = x;
+          } else if (currentSprite) {
+            if (currentSprite.endX - currentSprite.startX > 20) {
+              sprites.push(currentSprite);
+            }
+            currentSprite = null;
+          }
+        }
+        if (currentSprite && currentSprite.endX - currentSprite.startX > 20) {
+          sprites.push(currentSprite);
+        }
+
+        // Add frames for this row
+        const dirName = directions[Math.floor(rowIdx / 2)] || `row${rowIdx}`;
+        sprites.forEach((sprite, spriteIdx) => {
+          frames.push({
+            name: `${dirName}_${spriteIdx}`,
+            x: sprite.startX,
+            y: row.startY,
+            w: sprite.endX - sprite.startX + 1,
+            h: row.endY - row.startY + 1
+          });
+        });
+      });
+
+      updateFrameList();
+      redraw();
+      document.getElementById('status').textContent = `Auto-detectados ${frames.length} frames en ${rows.length} filas`;
+    }
+
+    function generateJSON() {
+      const atlas = {
+        frames: {},
+        meta: {
+          image: "wolf.png",
+          size: { w: img.width, h: img.height },
+          scale: 1
+        }
+      };
+
+      frames.forEach(f => {
+        atlas.frames[f.name] = {
+          frame: { x: f.x, y: f.y, w: f.w, h: f.h },
+          rotated: false,
+          trimmed: false,
+          spriteSourceSize: { x: 0, y: 0, w: f.w, h: f.h },
+          sourceSize: { w: f.w, h: f.h }
+        };
+      });
+
+      document.getElementById('output').value = JSON.stringify(atlas, null, 2);
+    }
+
+    function generateConfig() {
+      // Group frames by direction
+      const groups = { south: [], east: [], north: [], west: [] };
+
+      frames.forEach(f => {
+        for (const dir of Object.keys(groups)) {
+          if (f.name.startsWith(dir)) {
+            groups[dir].push(f.name);
+            break;
+          }
+        }
+      });
+
+      const config = `// Configuración para wolf.png usando atlas
+'Lobo': {
+  file: 'wolf.png',
+  atlasFile: 'wolf.json', // Usar atlas en lugar de spritesheet
+  animations: {
+    walkSouth: ${JSON.stringify(groups.south)},
+    walkEast: ${JSON.stringify(groups.east)},
+    walkNorth: ${JSON.stringify(groups.north)},
+    walkWest: ${JSON.stringify(groups.west)},
+    idle: '${groups.south[0] || 'south_0'}'
+  },
+  scale: 1.0,
+  nameOffsetY: -30
+}`;
+
+      document.getElementById('output').value = config;
+    }
+  </script>
+</body>
+</html>

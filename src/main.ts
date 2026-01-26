@@ -43,7 +43,9 @@ declare global {
   }
 }
 
-// Exponer socketManager para debugging y testing
-window.socketManager = socketManager;
+// Exponer socketManager SOLO en desarrollo (no en producción por seguridad)
+if (import.meta.env.DEV) {
+  window.socketManager = socketManager;
+}
 
 new Phaser.Game(config);

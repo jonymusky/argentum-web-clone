@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { getAllItemIconTypes, getItemIconDataUrl, ItemIconType } from '../config/ItemIcons';
 import { getAllSpellIconTypes, getSpellIconDataUrl, SpellIconType } from '../config/SpellIcons';
+import { CREATURE_SPRITES, getUniqueSpriteFiles } from '../config/CreatureSprites';
 import { gameLogger } from '../utils/Logger';
 
 export class BootScene extends Phaser.Scene {
@@ -108,6 +109,39 @@ export class BootScene extends Phaser.Scene {
 
     // Sonido de dados (nombre especial)
     this.load.audio('sfx_cupdice', 'assets/sfx/cupdice.mp3');
+
+    // Cargar spritesheets de criaturas
+    this.loadCreatureSpritesheets();
+  }
+
+  private loadCreatureSpritesheets(): void {
+    // Cargar cada configuración de criatura única
+    const loadedFiles = new Set<string>();
+
+    Object.entries(CREATURE_SPRITES).forEach(([creatureName, config]) => {
+      // Solo cargar cada archivo una vez
+      if (loadedFiles.has(config.file)) return;
+      loadedFiles.add(config.file);
+
+      const key = `creature-${config.file.replace('.png', '')}`;
+
+      if (config.atlasJson) {
+        // Cargar como texture atlas (permite coordenadas exactas por frame)
+        this.load.atlas(
+          key,
+          `assets/creatures/${config.file}`,
+          `assets/creatures/${config.atlasJson}`
+        );
+      } else if (config.frameWidth && config.frameHeight) {
+        // Cargar como spritesheet tradicional
+        this.load.spritesheet(key, `assets/creatures/${config.file}`, {
+          frameWidth: config.frameWidth,
+          frameHeight: config.frameHeight,
+          margin: config.margin ?? 0,
+          spacing: config.spacing ?? 0
+        });
+      }
+    });
   }
 
   create(): void {
@@ -115,10 +149,66 @@ export class BootScene extends Phaser.Scene {
     this.createTileTextures();
     this.createCharacterSprites();
     this.createEnemySprites();
+    this.createCreatureAnimations();
     this.createItemAndSpellIcons();
 
     // Transicionar a AuthScene (login/registro con persistencia)
     this.scene.start('AuthScene');
+  }
+
+  private createCreatureAnimations(): void {
+    // Crear animaciones para cada tipo de criatura
+    Object.entries(CREATURE_SPRITES).forEach(([creatureName, config]) => {
+      const textureKey = `creature-${config.file.replace('.png', '')}`;
+
+      // Verificar que la textura existe
+      if (!this.textures.exists(textureKey)) {
+        gameLogger.warn(`Textura de criatura no encontrada: ${textureKey}`);
+        return;
+      }
+
+      // Crear animaciones para cada dirección
+      const directions = ['south', 'east', 'north', 'west'] as const;
+      const animConfigs = {
+        south: config.animations.walkSouth,
+        east: config.animations.walkEast,
+        north: config.animations.walkNorth,
+        west: config.animations.walkWest
+      };
+
+      directions.forEach(dir => {
+        const animKey = `${creatureName}-walk-${dir}`;
+
+        // Evitar crear animaciones duplicadas
+        if (this.anims.exists(animKey)) return;
+
+        const frames = animConfigs[dir];
+        if (frames && frames.length > 0) {
+          this.anims.create({
+            key: animKey,
+            frames: frames.map(frameIndex => ({
+              key: textureKey,
+              frame: frameIndex
+            })),
+            frameRate: 8,
+            repeat: -1
+          });
+        }
+      });
+
+      // Crear animación idle
+      const idleKey = `${creatureName}-idle`;
+      if (!this.anims.exists(idleKey)) {
+        this.anims.create({
+          key: idleKey,
+          frames: [{ key: textureKey, frame: config.animations.idle }],
+          frameRate: 1,
+          repeat: 0
+        });
+      }
+    });
+
+    gameLogger.info('Animaciones de criaturas creadas');
   }
 
   private createTileTextures(): void {

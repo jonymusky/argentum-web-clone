@@ -108,6 +108,9 @@ export class UIScene extends Phaser.Scene {
     // ============ INICIALIZAR CON ITEMS DE EJEMPLO ============
     this.addSampleItems();
 
+    // Inicializar registry con bonificadores de equipo
+    this.updateEquipmentRegistry();
+
     // Asegurar que UIScene puede recibir input incluso cuando GameScene está activa
     this.input.setTopOnly(false);
   }
@@ -666,10 +669,40 @@ export class UIScene extends Phaser.Scene {
       const statsText = stats.length > 0 ? ` (${stats.join(', ')})` : '';
       this.chatBox.addMessage(`Equipaste ${item.name}${statsText}`, GAME_CONFIG.COLORS.TEXT_CYAN);
     }
+
+    // Actualizar registry con nuevos bonificadores
+    this.updateEquipmentRegistry();
   }
 
   // Método público para añadir mensajes al chat
   addChatMessage(text: string, color?: string): void {
     this.chatBox.addMessage(text, color);
+  }
+
+  // Obtener bonificadores totales del equipamiento
+  getEquipmentBonuses(): { attack: number; defense: number; magicPower: number } {
+    let attack = 0;
+    let defense = 0;
+    let magicPower = 0;
+
+    const items = this.inventory.getItems();
+    for (const item of items) {
+      if (item && item.equipped) {
+        const itemDef = getItemDefinition(item.id);
+        if (itemDef?.equipment) {
+          attack += itemDef.equipment.attack || 0;
+          defense += itemDef.equipment.defense || 0;
+          magicPower += itemDef.equipment.magicPower || 0;
+        }
+      }
+    }
+
+    return { attack, defense, magicPower };
+  }
+
+  // Actualizar registry con bonificadores de equipo (llamado cuando cambia el equipo)
+  private updateEquipmentRegistry(): void {
+    const bonuses = this.getEquipmentBonuses();
+    this.registry.set('equipmentBonuses', bonuses);
   }
 }
