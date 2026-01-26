@@ -22,7 +22,8 @@ import {
   AuthLoginData,
   CharacterSelectData,
   CharacterCreateData,
-  CharacterListItem
+  CharacterListItem,
+  PvPAttackData
 } from './types.js';
 
 type TypedServer = Server<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
@@ -132,6 +133,11 @@ export class GameServer {
 
       socket.on('item:respawn', (data: ItemRespawnData) => {
         this.handleItemRespawn(socket, data);
+      });
+
+      // PvP handler
+      socket.on('pvp:attack', (data: PvPAttackData) => {
+        this.handlePvPAttack(socket, data);
       });
 
       socket.on('disconnect', () => {
@@ -588,6 +594,108 @@ export class GameServer {
     console.log(`[Item] Respawn en mapa ${data.mapId} (${data.x}, ${data.y})`);
   }
 
+  // ==================== PVP HANDLERS ====================
+
+  // Safe zones: cities where PvP is not allowed
+  private readonly SAFE_ZONES = [1, 14, 19]; // Ullathorpe, Puerto Norte, Aldea Pescadores
+
+  private handlePvPAttack(socket: TypedSocket, data: PvPAttackData): void {
+    const attacker = this.players.get(socket.id);
+    const target = this.players.get(data.targetId);
+
+    if (!attacker || !target) {
+      console.log('[PvP] Invalid attacker or target');
+      return;
+    }
+
+    // Verify both players are on the same map
+    if (attacker.mapId !== target.mapId) {
+      console.log('[PvP] Players not on same map');
+      return;
+    }
+
+    // Check if in safe zone
+    if (this.SAFE_ZONES.includes(attacker.mapId)) {
+      console.log(`[PvP] Attack blocked in safe zone (map ${attacker.mapId})`);
+      return;
+    }
+
+    // Apply damage
+    const actualDamage = Math.min(data.damage, target.hp);
+    target.hp = Math.max(0, target.hp - data.damage);
+
+    console.log(`[PvP] ${attacker.name} attacked ${target.name} for ${actualDamage} damage (HP: ${target.hp}/${target.maxHp})`);
+
+    // If attacker hit an innocent player, attacker becomes criminal
+    if (!target.isCriminal && !attacker.isCriminal) {
+      attacker.setCriminal(true);
+      console.log(`[PvP] ${attacker.name} is now a criminal for attacking ${target.name}`);
+
+      // Broadcast criminal status change
+      this.io.emit('pvp:criminalStatus', {
+        playerId: socket.id,
+        isCriminal: true
+      });
+
+      // System message
+      const systemMessage: ChatMessageData = {
+        playerId: 'system',
+        playerName: 'Sistema',
+        text: `¡${attacker.name} es ahora un criminal!`,
+        timestamp: Date.now(),
+        type: 'system'
+      };
+      this.addChatMessage(systemMessage);
+      this.io.emit('chat:message', systemMessage);
+    }
+
+    // Notify all players of the attack
+    this.io.emit('pvp:attacked', {
+      attackerId: socket.id,
+      attackerName: attacker.name,
+      targetId: data.targetId,
+      damage: actualDamage,
+      newHp: target.hp,
+      mapId: data.mapId
+    });
+
+    // Handle player death
+    if (target.hp <= 0) {
+      this.handlePvPDeath(target, attacker, data.mapId);
+    }
+  }
+
+  private handlePvPDeath(victim: Player, killer: Player, mapId: number): void {
+    console.log(`[PvP] ${killer.name} killed ${victim.name}`);
+
+    // Notify all players of the death
+    this.io.emit('pvp:death', {
+      victimId: victim.id,
+      victimName: victim.name,
+      killerId: killer.id,
+      killerName: killer.name,
+      mapId
+    });
+
+    // System message
+    const systemMessage: ChatMessageData = {
+      playerId: 'system',
+      playerName: 'Sistema',
+      text: `¡${killer.name} ha matado a ${victim.name}!`,
+      timestamp: Date.now(),
+      type: 'system'
+    };
+    this.addChatMessage(systemMessage);
+    this.io.emit('chat:message', systemMessage);
+
+    // Respawn victim with full health at safe position
+    victim.hp = victim.maxHp;
+    // Reset position to city spawn
+    victim.x = 480; // Ullathorpe center
+    victim.y = 480;
+    victim.mapId = 1; // Respawn in Ullathorpe (safe zone)
+  }
+
   private async handleDisconnect(socket: TypedSocket): Promise<void> {
     const player = this.players.get(socket.id);
     if (!player) {
@@ -599,7 +707,6 @@ export class GameServer {
 
     // Guardar personaje si es persistente
     if (player.isPersistent() && player.characterId) {
-      console.log(`[Save] Guardando personaje ${player.name}...`);
       await characterService.saveCharacter(player.characterId, player.toSaveData());
     }
 

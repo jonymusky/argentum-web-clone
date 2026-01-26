@@ -132,6 +132,14 @@ export class StatBar {
     if (this.label) this.label.setDepth(depth + 3);
   }
 
+  setVisible(visible: boolean): void {
+    this.background.setVisible(visible);
+    this.fill.setVisible(visible);
+    this.border.setVisible(visible);
+    if (this.text) this.text.setVisible(visible);
+    if (this.label) this.label.setVisible(visible);
+  }
+
   destroy(): void {
     this.background.destroy();
     this.fill.destroy();

@@ -57,11 +57,26 @@ export class BootScene extends Phaser.Scene {
     });
 
     this.load.on('loaderror', (file: Phaser.Loader.File) => {
-      console.warn(`Error cargando: ${file.key}`);
+      console.warn(`Error cargando: ${file.key}`, file.url);
+    });
+
+    this.load.on('filecomplete', (key: string) => {
+      if (key.startsWith('music_')) {
+        console.log(`[BootScene] Música cargada: ${key}`);
+      }
     });
 
     // Cargar imágenes del Argentum
     this.load.image('grass-texture', 'assets/graficos/6000.png');
+
+    // Cargar música del Argentum (si existe)
+    // Los tracks que se usan en el juego
+    const musicTracks = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
+    musicTracks.forEach(trackId => {
+      const key = `music_${trackId}`;
+      // Cargar solo MP3 para evitar problemas de fallback
+      this.load.audio(key, `assets/music/${trackId}.mp3`);
+    });
   }
 
   create(): void {

@@ -56,6 +56,9 @@ export interface CharacterRow {
   head_id: number;
   body_id: number;
 
+  // PvP status
+  is_criminal: boolean;
+
   // JSON fields
   inventory: InventoryItem[];
   equipped: EquippedItems;
@@ -88,6 +91,7 @@ export interface CharacterInsert {
   race?: string;
   head_id?: number;
   body_id?: number;
+  is_criminal?: boolean;
   inventory?: InventoryItem[];
   equipped?: EquippedItems;
   settings?: PlayerSettings;
@@ -117,6 +121,7 @@ export interface CharacterUpdate {
   race?: string;
   head_id?: number;
   body_id?: number;
+  is_criminal?: boolean;
   inventory?: InventoryItem[];
   equipped?: EquippedItems;
   settings?: PlayerSettings;

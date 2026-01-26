@@ -43,6 +43,9 @@ export class Player {
   inventory: InventoryItem[];
   equipped: EquippedItems;
 
+  // PvP status
+  isCriminal: boolean = false;
+
   // Tracking de cambios para persistencia
   private _dirty: boolean = false;
   private _lastSave: number = Date.now();
@@ -89,6 +92,9 @@ export class Player {
     // Inventario
     player.inventory = character.inventory || [];
     player.equipped = character.equipped || {};
+
+    // PvP status
+    player.isCriminal = character.is_criminal || false;
 
     return player;
   }
@@ -220,6 +226,7 @@ export class Player {
       class: this.class,
       head_id: this.headId,
       body_id: this.bodyId,
+      is_criminal: this.isCriminal,
       inventory: this.inventory,
       equipped: this.equipped
     };
@@ -238,7 +245,16 @@ export class Player {
       mapId: this.mapId,
       level: this.level,
       hp: this.hp,
-      maxHp: this.maxHp
+      maxHp: this.maxHp,
+      isCriminal: this.isCriminal
     };
+  }
+
+  /**
+   * Mark player as criminal (attacked innocent player)
+   */
+  setCriminal(isCriminal: boolean): void {
+    this.isCriminal = isCriminal;
+    this._dirty = true;
   }
 }

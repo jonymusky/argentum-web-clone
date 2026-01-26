@@ -37,11 +37,17 @@ Un clon web del clásico MMORPG argentino **Argentum Online**, construido con te
 
 ### Próximamente
 
-- [ ] Sistema de combate
-- [ ] Sistema de hechizos
-- [ ] Clases de personaje
 - [ ] Comercio entre jugadores
+- [ ] Gremios/Clanes
+- [ ] Sistema de quests
 - [ ] Assets originales del Argentum
+
+### Recientemente Agregado
+
+- ✅ **Sistema de clases** - 8 clases jugables (Guerrero, Mago, Paladín, Clérigo, Asesino, Bardo, Druida, Arquero)
+- ✅ **Sistema de hechizos** - Grid de hechizos, casting, efectos visuales
+- ✅ **Creación de personajes** - Selección de raza, clase y tirada de dados para stats
+- ✅ **Sistema de combate** - Ataques, enemigos, daño, muerte y respawn
 
 ## Quick Start
 

@@ -13,6 +13,7 @@ export interface PlayerData {
   level?: number;
   hp?: number;
   maxHp?: number;
+  isCriminal?: boolean;
 }
 
 export interface ChatMessageData {
@@ -95,6 +96,36 @@ export interface CharacterDeleteResponse {
   error?: string;
 }
 
+// ==================== PvP Types ====================
+
+export interface PvPAttackData {
+  targetId: string;
+  damage: number;
+  mapId: number;
+}
+
+export interface PvPAttackedData {
+  attackerId: string;
+  attackerName: string;
+  targetId: string;
+  damage: number;
+  newHp: number;
+  mapId: number;
+}
+
+export interface CriminalStatusData {
+  playerId: string;
+  isCriminal: boolean;
+}
+
+export interface PvPDeathData {
+  victimId: string;
+  victimName: string;
+  killerId: string;
+  killerName: string;
+  mapId: number;
+}
+
 // ==================== GAME EVENTS ====================
 
 // Eventos cliente -> servidor
@@ -121,6 +152,8 @@ export interface ClientToServerEvents {
   'attack:melee': (data: MeleeAttackData) => void;
   'player:hpUpdate': (data: PlayerHpUpdateData) => void;
   'item:respawn': (data: ItemRespawnData) => void;
+  // PvP
+  'pvp:attack': (data: PvPAttackData) => void;
 }
 
 // Eventos servidor -> cliente
@@ -137,6 +170,10 @@ export interface ServerToClientEvents {
   'attack:meleed': (data: MeleeAttackedData) => void;
   'player:hpUpdated': (data: PlayerHpUpdateData) => void;
   'item:respawned': (data: ItemRespawnData) => void;
+  // PvP
+  'pvp:attacked': (data: PvPAttackedData) => void;
+  'pvp:criminalStatus': (data: CriminalStatusData) => void;
+  'pvp:death': (data: PvPDeathData) => void;
 }
 
 // ==================== DATA TYPES ====================

@@ -38,6 +38,11 @@ export class UIScene extends Phaser.Scene {
   // Tabs
   private activeTab: 'inventory' | 'spells' = 'inventory';
 
+  // Clases sin magia
+  private canUseMagic: boolean = true;
+  private manaLabel!: Phaser.GameObjects.Text;
+  private spellsTab!: Phaser.GameObjects.Container;
+
   constructor() {
     super({ key: 'UIScene' });
   }
@@ -193,6 +198,10 @@ export class UIScene extends Phaser.Scene {
     const playerClass = this.registry.get('playerClass') || 'warrior';
     const initialSpells = getStartingSpellsForClass(playerClass);
 
+    // Determinar si la clase puede usar magia
+    const NON_MAGIC_CLASSES = ['warrior', 'archer'];
+    this.canUseMagic = !NON_MAGIC_CLASSES.includes(playerClass.toLowerCase());
+
     this.spellGrid = new SpellGrid(this, {
       x: invX,
       y: currentY,
@@ -240,13 +249,19 @@ export class UIScene extends Phaser.Scene {
       fillColor: COLORS.ENERGY_BAR, showText: true
     });
 
-    this.add.text(rightBarX - labelWidth, currentY + 2, 'Maná', {
+    this.manaLabel = this.add.text(rightBarX - labelWidth, currentY + 2, 'Maná', {
       fontFamily: 'Arial', fontSize: '10px', color: '#aaa'
     });
     this.manaBar = new StatBar(this, {
       x: rightBarX, y: currentY, width: barWidth, height: barHeight,
       fillColor: COLORS.MANA_BAR, showText: true
     });
+
+    // Ocultar mana para clases sin magia
+    if (!this.canUseMagic) {
+      this.manaLabel.setVisible(false);
+      this.manaBar.setVisible(false);
+    }
     currentY += 20;
 
     // Fila 2: Hambre y Salud
@@ -300,7 +315,9 @@ export class UIScene extends Phaser.Scene {
 
   private createTabs(sidebarX: number, y: number): void {
     const { UI } = GAME_CONFIG;
-    const tabWidth = (UI.SIDEBAR_WIDTH - 20) / 2;
+
+    // Si la clase no puede usar magia, solo mostrar tab de inventario (ancho completo)
+    const tabWidth = this.canUseMagic ? (UI.SIDEBAR_WIDTH - 20) / 2 : (UI.SIDEBAR_WIDTH - 20);
 
     // Tab Inventory
     const invTab = this.add.rectangle(
@@ -321,11 +338,17 @@ export class UIScene extends Phaser.Scene {
     );
     invText.setOrigin(0.5);
 
-    // Tab Spells
+    // Tab Spells (solo si puede usar magia)
+    if (!this.canUseMagic) {
+      // No crear tab de hechizos para clases sin magia
+      return;
+    }
+
+    const spellTabWidth = (UI.SIDEBAR_WIDTH - 20) / 2;
     const spellTab = this.add.rectangle(
-      sidebarX + 10 + tabWidth + tabWidth / 2,
+      sidebarX + 10 + spellTabWidth + spellTabWidth / 2,
       y + 12,
-      tabWidth,
+      spellTabWidth,
       24,
       0x2a2a2a
     );
@@ -333,7 +356,7 @@ export class UIScene extends Phaser.Scene {
     spellTab.setInteractive({ useHandCursor: true });
 
     const spellText = this.add.text(
-      sidebarX + 10 + tabWidth + tabWidth / 2,
+      sidebarX + 10 + spellTabWidth + spellTabWidth / 2,
       y + 12,
       'Hechizos',
       { fontFamily: 'Arial', fontSize: '11px', color: '#888888' }

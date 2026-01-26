@@ -142,7 +142,8 @@ export class CharacterService {
       }
 
       return data as CharacterRow;
-    } catch {
+    } catch (err) {
+      console.error('[Character] Error:', err);
       return null;
     }
   }

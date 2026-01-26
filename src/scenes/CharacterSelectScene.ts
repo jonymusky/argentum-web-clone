@@ -22,6 +22,7 @@ import {
 export class CharacterSelectScene extends Phaser.Scene {
   private characters: CharacterListItem[] = [];
   private characterCards: Phaser.GameObjects.Container[] = [];
+  private createCharacterButton: Phaser.GameObjects.Container | null = null;
   private selectedCharacterId: string | null = null;
   private statusText!: Phaser.GameObjects.Text;
   private createCharacterModal: Phaser.GameObjects.Container | null = null;
@@ -123,6 +124,12 @@ export class CharacterSelectScene extends Phaser.Scene {
     // Limpiar cards anteriores
     this.characterCards.forEach(card => card.destroy());
     this.characterCards = [];
+
+    // Limpiar botón de crear personaje anterior
+    if (this.createCharacterButton) {
+      this.createCharacterButton.destroy();
+      this.createCharacterButton = null;
+    }
 
     const startY = 150;
     const cardHeight = 100;
@@ -294,7 +301,8 @@ export class CharacterSelectScene extends Phaser.Scene {
       this.showCreateCharacterModal();
     });
 
-    this.characterCards.push(container);
+    // Guardar referencia para poder destruirlo después
+    this.createCharacterButton = container;
   }
 
   private createPlayButton(width: number, height: number): void {

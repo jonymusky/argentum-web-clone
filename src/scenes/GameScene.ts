@@ -12,7 +12,7 @@ import {
 import { ItemSpawn, getItemDefinition, getItemColor, ItemDefinition } from '../config/ItemDefinitions';
 import { SpellDefinition, getSpellDefinition } from '../config/SpellDefinitions';
 import { socketManager } from '../network/SocketManager';
-import { PlayerData, PlayerMovedData, ItemPickedUpData, SpellCastedData, EnemyDamageData, EnemyDeathData, MeleeAttackedData, PlayerHpUpdateData, ItemRespawnData } from '../network/types';
+import { PlayerData, PlayerMovedData, ItemPickedUpData, SpellCastedData, EnemyDamageData, EnemyDeathData, MeleeAttackedData, PlayerHpUpdateData, ItemRespawnData, PvPAttackedData, CriminalStatusData, PvPDeathData } from '../network/types';
 import { AudioManager, initAudioManager, getAudioManager, MAP_MUSIC } from '../audio';
 
 type Direction = 'north' | 'south' | 'east' | 'west';
@@ -36,6 +36,7 @@ interface RemotePlayer {
   mapId: number;
   hp: number;
   maxHp: number;
+  isCriminal: boolean;
 }
 
 interface Entity {
@@ -157,7 +158,6 @@ export class GameScene extends Phaser.Scene {
       this.playerState.x = initialPosition.x;
       this.playerState.y = initialPosition.y;
       this.currentMapId = initialPosition.mapId;
-      console.log(`[GameScene] Loaded saved position: (${initialPosition.x}, ${initialPosition.y}) map ${initialPosition.mapId}`);
       // Clear the registry to avoid using it again on scene restart
       this.registry.remove('initialPosition');
     }
@@ -349,6 +349,25 @@ export class GameScene extends Phaser.Scene {
       this.spawnRemoteItem(data);
     });
 
+    // ==================== PvP HANDLERS ====================
+
+    // Manejar ataque PvP recibido
+    socketManager.onPvPAttacked((data: PvPAttackedData) => {
+      if (data.mapId !== this.currentMapId) return;
+      this.handlePvPAttacked(data);
+    });
+
+    // Manejar cambio de estado criminal
+    socketManager.onPvPCriminalStatus((data: CriminalStatusData) => {
+      this.handleCriminalStatusChange(data);
+    });
+
+    // Manejar muerte PvP
+    socketManager.onPvPDeath((data: PvPDeathData) => {
+      if (data.mapId !== this.currentMapId) return;
+      this.handlePvPDeath(data);
+    });
+
     // Manejar desconexión
     socketManager.onDisconnected(() => {
       this.events.emit('chat:message', {
@@ -379,10 +398,12 @@ export class GameScene extends Phaser.Scene {
     body.setImmovable(true); // Los jugadores remotos no se mueven por colisión local
     this.remotePlayersGroup.add(sprite);
 
+    // Color based on criminal status: red for criminals, cyan for innocents
+    const nameColor = playerData.isCriminal ? '#ff4444' : '#00ffff';
     const nameText = this.add.text(playerData.x, playerData.y - 40, playerData.name, {
       fontFamily: 'Arial',
       fontSize: '11px',
-      color: '#00ffff',
+      color: nameColor,
       stroke: '#000000',
       strokeThickness: 2
     });
@@ -410,8 +431,9 @@ export class GameScene extends Phaser.Scene {
       targetY: playerData.y,
       direction: playerData.direction,
       mapId: playerData.mapId,
-      hp: 100,
-      maxHp: 100
+      hp: playerData.hp || 100,
+      maxHp: playerData.maxHp || 100,
+      isCriminal: playerData.isCriminal || false
     };
 
     this.remotePlayers.set(playerData.id, remotePlayer);
@@ -2209,6 +2231,9 @@ export class GameScene extends Phaser.Scene {
         this.damageEnemy(entity, 10 + Math.floor(Math.random() * 10));
       }
     });
+
+    // Verificar colisión con jugadores (PvP)
+    this.tryPvPAttack(attackX, attackY);
   }
 
   private castSpell(): void {
@@ -2696,6 +2721,230 @@ export class GameScene extends Phaser.Scene {
       hp: this.playerState.hp,
       maxHp: this.playerState.maxHp,
       mapId: this.currentMapId
+    });
+  }
+
+  // ==================== PvP METHODS ====================
+
+  /**
+   * Check if current map is a safe zone (no PvP allowed)
+   */
+  private isInSafeZone(): boolean {
+    return this.currentMapDef?.isSafeZone || false;
+  }
+
+  /**
+   * Try to attack a remote player (PvP)
+   * Returns true if an attack was attempted
+   */
+  private tryPvPAttack(attackX: number, attackY: number): boolean {
+    // Don't allow PvP in safe zones
+    if (this.isInSafeZone()) {
+      return false;
+    }
+
+    let attackedPlayer = false;
+
+    this.remotePlayers.forEach((rp, playerId) => {
+      // Only attack players on the same map and visible
+      if (rp.mapId !== this.currentMapId) return;
+      if (attackedPlayer) return; // Only attack one player per swing
+
+      const dist = Phaser.Math.Distance.Between(
+        attackX, attackY,
+        rp.sprite.x, rp.sprite.y
+      );
+
+      if (dist < 60) {
+        // Calculate damage (base damage + random)
+        const damage = 10 + Math.floor(Math.random() * 10);
+
+        // Send attack to server
+        socketManager.sendPvPAttack({
+          targetId: playerId,
+          damage,
+          mapId: this.currentMapId
+        });
+
+        attackedPlayer = true;
+      }
+    });
+
+    return attackedPlayer;
+  }
+
+  /**
+   * Handle receiving a PvP attack event
+   */
+  private handlePvPAttacked(data: PvPAttackedData): void {
+    const myId = socketManager.getPlayerId();
+
+    // Check if we're the target
+    if (data.targetId === myId) {
+      // We were hit!
+      this.playerState.hp = data.newHp;
+      this.emitStats();
+
+      // Visual and sound feedback
+      this.player.setTint(0xff0000);
+      this.audioManager?.playSFX('player_hit');
+      this.time.delayedCall(100, () => {
+        this.player.clearTint();
+      });
+
+      // Show damage text
+      this.showDamageText(this.player.x, this.player.y, data.damage);
+
+      // Chat message
+      this.events.emit('chat:message', {
+        text: `¡${data.attackerName} te atacó por ${data.damage} de daño!`,
+        color: '#ff4444'
+      });
+    }
+
+    // Update attacker's visual (show attack effect)
+    const attacker = this.remotePlayers.get(data.attackerId);
+    if (attacker && attacker.mapId === this.currentMapId) {
+      attacker.sprite.setTint(0xffaaaa);
+      this.time.delayedCall(100, () => {
+        if (attacker.sprite.active) {
+          attacker.sprite.setTint(0xaaaaff);
+        }
+      });
+    }
+
+    // Update target's HP if it's a remote player
+    const target = this.remotePlayers.get(data.targetId);
+    if (target) {
+      target.hp = data.newHp;
+      if (target.hpBar) {
+        this.updateRemotePlayerHpBar(target.hpBar, target.sprite.x, target.sprite.y, target.hp, target.maxHp);
+      }
+      // Show damage on remote player
+      this.showDamageText(target.sprite.x, target.sprite.y, data.damage);
+    }
+  }
+
+  /**
+   * Handle criminal status change
+   */
+  private handleCriminalStatusChange(data: CriminalStatusData): void {
+    const remotePlayer = this.remotePlayers.get(data.playerId);
+    if (remotePlayer) {
+      remotePlayer.isCriminal = data.isCriminal;
+      // Update name color: red for criminals, cyan for innocents
+      remotePlayer.nameText.setColor(data.isCriminal ? '#ff4444' : '#00ffff');
+    }
+  }
+
+  /**
+   * Handle PvP death
+   */
+  private handlePvPDeath(data: PvPDeathData): void {
+    const myId = socketManager.getPlayerId();
+
+    // Check if we died
+    if (data.victimId === myId) {
+      // We died!
+      this.audioManager?.playSFX('player_death');
+
+      this.events.emit('chat:message', {
+        text: `¡Has sido asesinado por ${data.killerName}!`,
+        color: '#ff0000'
+      });
+
+      // Respawn at safe zone (Ullathorpe)
+      this.time.delayedCall(2000, () => {
+        // Reset HP
+        this.playerState.hp = this.playerState.maxHp;
+        this.emitStats();
+
+        // Teleport to Ullathorpe
+        if (this.currentMapId !== 1) {
+          // Create a fake exit to trigger map change
+          const fakeExit = {
+            direction: 'north' as const,
+            destinationMapId: 1,
+            tileRange: { start: 0, end: 0 },
+            spawnPosition: { x: 15, y: 15 }
+          };
+          this.changeMapForced(fakeExit);
+        } else {
+          // Already in Ullathorpe, just move to spawn
+          const spawnX = 15 * this.TILE_SIZE;
+          const spawnY = 15 * this.TILE_SIZE;
+          this.player.setPosition(spawnX, spawnY);
+          this.playerState.x = spawnX;
+          this.playerState.y = spawnY;
+        }
+
+        this.events.emit('chat:message', {
+          text: 'Has resucitado en la ciudad.',
+          color: '#00ffff'
+        });
+      });
+    }
+
+    // Remove killed remote player from view temporarily
+    const victim = this.remotePlayers.get(data.victimId);
+    if (victim) {
+      // Death animation
+      victim.sprite.setTint(0x888888);
+      this.tweens.add({
+        targets: victim.sprite,
+        alpha: 0,
+        duration: 500
+      });
+      victim.nameText.setVisible(false);
+      victim.hpBar?.setVisible(false);
+    }
+  }
+
+  /**
+   * Force map change (used for death respawn)
+   */
+  private changeMapForced(exit: { direction: Direction; destinationMapId: number; tileRange: { start: number; end: number }; spawnPosition: { x: number; y: number } }): void {
+    if (this.isTransitioning) return;
+
+    this.isTransitioning = true;
+    this.inputEnabled = false;
+
+    const body = this.player.body as Phaser.Physics.Arcade.Body;
+    body.setVelocity(0);
+
+    this.cameras.main.fadeOut(300, 0, 0, 0);
+
+    this.cameras.main.once('camerafadeoutcomplete', () => {
+      this.cleanupCurrentMap();
+      this.loadMap(exit.destinationMapId);
+
+      const spawnX = exit.spawnPosition.x * this.TILE_SIZE;
+      const spawnY = exit.spawnPosition.y * this.TILE_SIZE;
+      this.player.setPosition(spawnX, spawnY);
+      this.playerState.x = spawnX;
+      this.playerState.y = spawnY;
+
+      this.playerNameText.setPosition(this.player.x, this.player.y - 40);
+
+      this.events.emit('map:changed', {
+        mapId: this.currentMapId,
+        mapName: this.currentMapDef.displayName
+      });
+
+      this.events.emit('player:position', { x: this.player.x, y: this.player.y });
+      this.updateRemotePlayersVisibility();
+
+      if (this.audioManager) {
+        this.audioManager.playMapMusic(this.currentMapId);
+        this.audioManager.startAmbientSound(this.currentMapId);
+      }
+
+      this.cameras.main.fadeIn(300, 0, 0, 0);
+
+      this.cameras.main.once('camerafadeincomplete', () => {
+        this.isTransitioning = false;
+        this.inputEnabled = true;
+      });
     });
   }
 }

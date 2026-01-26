@@ -60,29 +60,6 @@ echo -e "${YELLOW}Directorio MIDI: $MIDI_DIR${NC}"
 echo -e "${YELLOW}Salida: $OUTPUT_DIR${NC}"
 echo ""
 
-# Mapeo de nombres de archivo a números de pista
-declare -A TRACK_MAP
-TRACK_MAP["1"]="1"   # Cueva misteriosa
-TRACK_MAP["2"]="2"   # Creación de personajes
-TRACK_MAP["3"]="3"   # Bosque
-TRACK_MAP["4"]="4"   # Ullathorpe
-TRACK_MAP["5"]="5"   # Nix
-TRACK_MAP["6"]="6"   # Intro
-TRACK_MAP["7"]="7"   # Newbie dungeon
-TRACK_MAP["8"]="8"   # Isla pirata
-TRACK_MAP["9"]="9"   # Catacumbas
-TRACK_MAP["10"]="10" # Desierto
-TRACK_MAP["11"]="11" # Barrios bajos
-TRACK_MAP["12"]="12" # Banderbill norte
-TRACK_MAP["13"]="13" # Banderbill central
-TRACK_MAP["14"]="14" # Prisión
-TRACK_MAP["15"]="15" # Dungeon Marabel
-TRACK_MAP["16"]="16" # Lindos
-TRACK_MAP["17"]="17" # Mar
-TRACK_MAP["18"]="18" # Dungeon Veril
-TRACK_MAP["19"]="19" # Nueva esperanza
-TRACK_MAP["20"]="20" # Arghal
-
 converted=0
 failed=0
 

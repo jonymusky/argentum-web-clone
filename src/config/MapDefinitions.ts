@@ -62,6 +62,7 @@ export interface MapDefinition {
   ambientColor?: number; // Color de ambiente del mapa
   dangerLevel?: number;  // 1-5, para indicar dificultad
   floorType?: 'grass' | 'dungeon' | 'snow' | 'sand' | 'swamp'; // Tipo de suelo del mapa
+  isSafeZone?: boolean;  // Zona segura donde no se permite PvP (ciudades)
 }
 
 // ============ DEFINICIONES DE MAPAS ============
@@ -79,6 +80,7 @@ export const MAP_DEFINITIONS: Record<number, MapDefinition> = {
     waterBorderWidth: 2,
     defaultSpawn: { x: 15, y: 15 },
     dangerLevel: 1,
+    isSafeZone: true, // Ciudad - zona segura, no se permite PvP
     exits: [
       { direction: 'east', destinationMapId: 2, tileRange: { start: 14, end: 17 }, spawnPosition: { x: 7, y: 15 } },
       { direction: 'south', destinationMapId: 3, tileRange: { start: 14, end: 17 }, spawnPosition: { x: 15, y: 7 } },
@@ -748,6 +750,7 @@ export const MAP_DEFINITIONS: Record<number, MapDefinition> = {
     defaultSpawn: { x: 38, y: 30 },
     dangerLevel: 2,
     ambientColor: 0x4a5a6a,
+    isSafeZone: true, // Puerto - zona segura, no se permite PvP
     exits: [
       { direction: 'south', destinationMapId: 8, tileRange: { start: 35, end: 40 }, spawnPosition: { x: 38, y: 12 } },
       { direction: 'west', destinationMapId: 19, tileRange: { start: 15, end: 25 }, spawnPosition: { x: 40, y: 20 } }
@@ -1002,6 +1005,7 @@ export const MAP_DEFINITIONS: Record<number, MapDefinition> = {
     defaultSpawn: { x: 46, y: 20 },
     dangerLevel: 1,
     ambientColor: 0x5a7a8a,
+    isSafeZone: true, // Aldea - zona segura, no se permite PvP
     exits: [
       { direction: 'east', destinationMapId: 14, tileRange: { start: 15, end: 25 }, spawnPosition: { x: 10, y: 20 } }
     ],

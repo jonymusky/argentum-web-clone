@@ -20,7 +20,11 @@ import {
   CharacterListItem,
   CharacterCreateResponse,
   CharacterDeleteResponse,
-  CharacterStats
+  CharacterStats,
+  PvPAttackData,
+  PvPAttackedData,
+  CriminalStatusData,
+  PvPDeathData
 } from './types';
 import { authStorage } from './AuthStorage';
 
@@ -41,6 +45,10 @@ interface SocketCallbacks {
   onItemRespawned?: (data: ItemRespawnData) => void;
   onConnected?: () => void;
   onDisconnected?: () => void;
+  // PvP
+  onPvPAttacked?: (data: PvPAttackedData) => void;
+  onPvPCriminalStatus?: (data: CriminalStatusData) => void;
+  onPvPDeath?: (data: PvPDeathData) => void;
 }
 
 class SocketManager {
@@ -151,6 +159,19 @@ class SocketManager {
 
     this.socket.on('item:respawned', (data: ItemRespawnData) => {
       this.callbacks.onItemRespawned?.(data);
+    });
+
+    // PvP events
+    this.socket.on('pvp:attacked', (data: PvPAttackedData) => {
+      this.callbacks.onPvPAttacked?.(data);
+    });
+
+    this.socket.on('pvp:criminalStatus', (data: CriminalStatusData) => {
+      this.callbacks.onPvPCriminalStatus?.(data);
+    });
+
+    this.socket.on('pvp:death', (data: PvPDeathData) => {
+      this.callbacks.onPvPDeath?.(data);
     });
   }
 
@@ -396,6 +417,11 @@ class SocketManager {
     this.socket!.emit('item:respawn', data);
   }
 
+  sendPvPAttack(data: PvPAttackData): void {
+    if (!this.canSend()) return;
+    this.socket!.emit('pvp:attack', data);
+  }
+
   disconnect(): void {
     if (this.socket) {
       this.socket.disconnect();
@@ -491,6 +517,19 @@ class SocketManager {
 
   onDisconnected(callback: SocketCallbacks['onDisconnected']): void {
     this.callbacks.onDisconnected = callback;
+  }
+
+  // PvP callback setters
+  onPvPAttacked(callback: SocketCallbacks['onPvPAttacked']): void {
+    this.callbacks.onPvPAttacked = callback;
+  }
+
+  onPvPCriminalStatus(callback: SocketCallbacks['onPvPCriminalStatus']): void {
+    this.callbacks.onPvPCriminalStatus = callback;
+  }
+
+  onPvPDeath(callback: SocketCallbacks['onPvPDeath']): void {
+    this.callbacks.onPvPDeath = callback;
   }
 }
 
