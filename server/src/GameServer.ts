@@ -56,7 +56,21 @@ export class GameServer {
 
   constructor(port: number = 3000) {
     this.PORT = port;
-    this.httpServer = createServer();
+
+    // HTTP server con health check endpoint para Railway/Docker
+    this.httpServer = createServer((req, res) => {
+      if (req.url === '/health' || req.url === '/') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          status: 'ok',
+          players: this.players.size,
+          uptime: process.uptime()
+        }));
+      } else {
+        res.writeHead(404);
+        res.end();
+      }
+    });
 
     // CORS: En producción DEBE configurarse explícitamente
     const corsOrigin = process.env.CORS_ORIGIN;
