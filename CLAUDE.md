@@ -5,12 +5,15 @@ Clon web del clásico MMORPG argentino Argentum Online, construido con Phaser 3,
 ## Comandos
 
 ```bash
-npm install      # Instalar dependencias
-npm run dev      # Servidor de desarrollo con hot reload
-npm run build    # Build de producción
-npm run preview  # Preview del build de producción
-npm run test     # Ejecutar todos los tests (watch mode)
-npm run test:maps # Validar definiciones de mapas
+pnpm install       # Instalar dependencias
+pnpm dev           # Servidor de desarrollo con hot reload
+pnpm build         # Build de producción
+pnpm preview       # Preview del build de producción
+pnpm test          # Ejecutar tests (watch mode)
+pnpm test:run      # Ejecutar todos los tests una vez
+pnpm test:maps     # Validar definiciones de mapas
+pnpm test:pvp      # Tests del sistema PvP
+pnpm server:test   # Tests del servidor
 ```
 
 ## Arquitectura

@@ -1,0 +1,29 @@
+#!/bin/sh
+
+echo "🧪 Ejecutando tests antes del commit..."
+
+# Tests unitarios (cliente + servidor)
+echo "📦 Ejecutando tests unitarios..."
+pnpm test:run
+if [ $? -ne 0 ]; then
+  echo "❌ Tests fallaron. Commit abortado."
+  exit 1
+fi
+
+# Type check del cliente
+echo "📝 Verificando tipos del cliente..."
+pnpm exec tsc --noEmit
+if [ $? -ne 0 ]; then
+  echo "❌ Errores de TypeScript en cliente. Commit abortado."
+  exit 1
+fi
+
+# Type check del servidor
+echo "📝 Verificando tipos del servidor..."
+pnpm exec tsc --noEmit -p server/tsconfig.json
+if [ $? -ne 0 ]; then
+  echo "❌ Errores de TypeScript en servidor. Commit abortado."
+  exit 1
+fi
+
+echo "✅ Todos los tests pasaron!"

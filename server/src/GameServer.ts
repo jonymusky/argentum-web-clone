@@ -603,33 +603,21 @@ export class GameServer {
     const attacker = this.players.get(socket.id);
     const target = this.players.get(data.targetId);
 
-    if (!attacker || !target) {
-      console.log('[PvP] Invalid attacker or target');
-      return;
-    }
+    if (!attacker || !target) return;
 
     // Verify both players are on the same map
-    if (attacker.mapId !== target.mapId) {
-      console.log('[PvP] Players not on same map');
-      return;
-    }
+    if (attacker.mapId !== target.mapId) return;
 
     // Check if in safe zone
-    if (this.SAFE_ZONES.includes(attacker.mapId)) {
-      console.log(`[PvP] Attack blocked in safe zone (map ${attacker.mapId})`);
-      return;
-    }
+    if (this.SAFE_ZONES.includes(attacker.mapId)) return;
 
     // Apply damage
     const actualDamage = Math.min(data.damage, target.hp);
     target.hp = Math.max(0, target.hp - data.damage);
 
-    console.log(`[PvP] ${attacker.name} attacked ${target.name} for ${actualDamage} damage (HP: ${target.hp}/${target.maxHp})`);
-
     // If attacker hit an innocent player, attacker becomes criminal
     if (!target.isCriminal && !attacker.isCriminal) {
       attacker.setCriminal(true);
-      console.log(`[PvP] ${attacker.name} is now a criminal for attacking ${target.name}`);
 
       // Broadcast criminal status change
       this.io.emit('pvp:criminalStatus', {
