@@ -3,6 +3,7 @@
 
 import Phaser from 'phaser';
 import { ProceduralMusic, getProceduralMusic, getStyleForTrack } from './ProceduralMusic';
+import { audioLogger } from '../utils/Logger';
 
 // Mapeo de mapas a sus pistas de música
 export const MAP_MUSIC: Record<number, number> = {
@@ -113,7 +114,7 @@ export class AudioManager {
       try {
         this.config = { ...this.config, ...JSON.parse(saved) };
       } catch (e) {
-        console.warn('Error loading audio config:', e);
+        audioLogger.warn('Error loading audio config:', e);
       }
     }
   }
@@ -148,7 +149,7 @@ export class AudioManager {
   public playMapMusic(mapId: number, fadeIn = true): void {
     const trackId = MAP_MUSIC[mapId];
     if (!trackId) {
-      console.log(`No music defined for map ${mapId}`);
+      audioLogger.debug(`No music defined for map ${mapId}`);
       return;
     }
 
@@ -166,7 +167,7 @@ export class AudioManager {
 
     // Verificar si está cargada
     if (!this.scene.cache.audio.exists(key)) {
-      console.log(`Track ${trackId} not available, using procedural music`);
+      audioLogger.debug(`Track ${trackId} not available, using procedural music`);
       this.playProceduralFallback(trackId);
       return;
     }
@@ -200,7 +201,7 @@ export class AudioManager {
       });
     }
 
-    console.log(`Playing: ${TRACK_NAMES[trackId] || `Track ${trackId}`}`);
+    audioLogger.info(`Playing: ${TRACK_NAMES[trackId] || `Track ${trackId}`}`);
   }
 
   private fadeOutAndStop(sound: Phaser.Sound.BaseSound, duration: number): void {
@@ -239,7 +240,7 @@ export class AudioManager {
     this.proceduralMusic.setVolume(this.getEffectiveMusicVolume());
     this.proceduralMusic.play(style);
 
-    console.log(`Playing procedural music: ${style} (fallback for track ${trackId})`);
+    audioLogger.info(`Playing procedural music: ${style} (fallback for track ${trackId})`);
   }
 
   // Detener toda la música

@@ -1,6 +1,8 @@
 // MidiPlayer - Reproductor de archivos MIDI (opcional)
 // Para habilitar: npm install tone @tonejs/midi
 
+import { audioLogger } from '../utils/Logger';
+
 interface MidiNote {
   name: string;
   time: number;
@@ -46,11 +48,11 @@ export class MidiPlayer {
       const ToneModule = await (Function('return import("tone")')() as Promise<any>);
       this.Tone = ToneModule;
       this.toneLoaded = true;
-      console.log('Tone.js loaded successfully');
+      audioLogger.debug('Tone.js loaded successfully');
       return true;
     } catch {
-      console.warn('Tone.js not available. MIDI playback disabled.');
-      console.log('To enable MIDI playback: npm install tone @tonejs/midi');
+      audioLogger.warn('Tone.js not available. MIDI playback disabled.');
+      audioLogger.info('To enable MIDI playback: npm install tone @tonejs/midi');
       return false;
     }
   }
@@ -85,17 +87,17 @@ export class MidiPlayer {
         }))
       };
 
-      console.log(`Loaded MIDI: ${this.currentMidi.name}, duration: ${this.currentMidi.duration}s`);
+      audioLogger.debug(`Loaded MIDI: ${this.currentMidi.name}, duration: ${this.currentMidi.duration}s`);
       return true;
     } catch (error) {
-      console.error('Error loading MIDI:', error);
+      audioLogger.error('Error loading MIDI:', error);
       return false;
     }
   }
 
   public async play(): Promise<void> {
     if (!this.toneLoaded || !this.currentMidi) {
-      console.warn('Cannot play: Tone.js not loaded or no MIDI loaded');
+      audioLogger.warn('Cannot play: Tone.js not loaded or no MIDI loaded');
       return;
     }
 

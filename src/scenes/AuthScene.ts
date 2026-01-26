@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { socketManager } from '../network/SocketManager';
 import { authStorage } from '../network/AuthStorage';
 import { GAME_CONFIG } from '../config/GameConfig';
+import { authLogger } from '../utils/Logger';
 
 type AuthMode = 'login' | 'register';
 
@@ -342,7 +343,7 @@ export class AuthScene extends Phaser.Scene {
         this.showError(response.error || 'Error desconocido');
       }
     } catch (error) {
-      console.error('Auth error:', error);
+      authLogger.error('Auth error:', error);
       this.showError('Error de conexión. Verifica que el servidor esté activo.');
     } finally {
       this.isSubmitting = false;

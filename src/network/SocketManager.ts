@@ -1,4 +1,5 @@
 import { io, Socket } from 'socket.io-client';
+import { networkLogger } from '../utils/Logger';
 import {
   ClientToServerEvents,
   ServerToClientEvents,
@@ -79,21 +80,21 @@ class SocketManager {
       }) as TypedSocket;
 
       this.socket.on('connect', () => {
-        console.log('Conectado al servidor');
+        networkLogger.info('Conectado al servidor');
         this.connected = true;
         this.callbacks.onConnected?.();
         resolve();
       });
 
       this.socket.on('disconnect', () => {
-        console.log('Desconectado del servidor');
+        networkLogger.warn('Desconectado del servidor');
         this.connected = false;
         this.playerId = null;
         this.callbacks.onDisconnected?.();
       });
 
       this.socket.on('connect_error', (error) => {
-        console.error('Error de conexión:', error);
+        networkLogger.error('Error de conexión:', error);
         reject(error);
       });
 
@@ -113,7 +114,7 @@ class SocketManager {
     if (!this.socket) return;
 
     this.socket.on('player:joined', (player: PlayerData) => {
-      console.log('[Socket] Received player:joined event:', player);
+      networkLogger.debug('Player joined:', player.name);
       this.callbacks.onPlayerJoined?.(player);
     });
 
@@ -440,7 +441,7 @@ class SocketManager {
 
     // Log para debugging
     if (!result) {
-      console.log(`[SocketManager] isConnected: flag=${this.connected}, socket=${this.socket !== null}, socket.connected=${socketConnected}`);
+      networkLogger.debug(`isConnected check: flag=${this.connected}, socket=${this.socket !== null}, socketConnected=${socketConnected}`);
     }
 
     return result;

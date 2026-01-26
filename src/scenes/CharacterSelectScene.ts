@@ -18,6 +18,7 @@ import {
   calculateMaxHp,
   calculateMaxMana
 } from '../config/Classes';
+import { authLogger } from '../utils/Logger';
 
 export class CharacterSelectScene extends Phaser.Scene {
   private characters: CharacterListItem[] = [];
@@ -113,7 +114,7 @@ export class CharacterSelectScene extends Phaser.Scene {
       this.characters = await socketManager.getCharacterList();
       this.clearStatus();
     } catch (error) {
-      console.error('Error loading characters:', error);
+      authLogger.error('Error loading characters:', error);
       this.showStatus('Error al cargar personajes', '#ff4444');
     }
   }
@@ -374,7 +375,7 @@ export class CharacterSelectScene extends Phaser.Scene {
         this.showStatus(response.error || 'Error al entrar', '#ff4444');
       }
     } catch (error) {
-      console.error('Error selecting character:', error);
+      authLogger.error('Error selecting character:', error);
       const errorMessage = error instanceof Error ? error.message : 'Error de conexión';
       this.showStatus(errorMessage, '#ff4444');
     } finally {
@@ -1036,7 +1037,7 @@ export class CharacterSelectScene extends Phaser.Scene {
         this.showStatus(response.error || 'Error al crear personaje', '#ff4444');
       }
     } catch (error) {
-      console.error('Error creating character:', error);
+      authLogger.error('Error creating character:', error);
       this.showStatus('Error de conexión', '#ff4444');
     } finally {
       this.isLoading = false;
@@ -1085,7 +1086,7 @@ export class CharacterSelectScene extends Phaser.Scene {
         this.showStatus(response.error || 'Error al eliminar', '#ff4444');
       }
     } catch (error) {
-      console.error('Error deleting character:', error);
+      authLogger.error('Error deleting character:', error);
       this.showStatus('Error de conexión', '#ff4444');
     } finally {
       this.isLoading = false;

@@ -8,6 +8,7 @@ import { ChatBox } from '../ui/components/ChatBox';
 import { ActionButton } from '../ui/components/ActionButton';
 import { getItemDefinition, ItemDefinition } from '../config/ItemDefinitions';
 import { getStartingSpellsForClass } from '../config/SpellDefinitions';
+import { uiLogger } from '../utils/Logger';
 
 export class UIScene extends Phaser.Scene {
   // Componentes de UI
@@ -521,7 +522,7 @@ export class UIScene extends Phaser.Scene {
   private handleItemUse(index: number, item: InventoryItem): void {
     const itemDef = getItemDefinition(item.id);
     if (!itemDef) {
-      console.warn(`No item definition found for id ${item.id}`);
+      uiLogger.warn(`No item definition found for id ${item.id}`);
       return;
     }
 

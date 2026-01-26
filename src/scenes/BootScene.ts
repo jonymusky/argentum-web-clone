@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { getAllItemIconTypes, getItemIconDataUrl, ItemIconType } from '../config/ItemIcons';
 import { getAllSpellIconTypes, getSpellIconDataUrl, SpellIconType } from '../config/SpellIcons';
+import { gameLogger } from '../utils/Logger';
 
 export class BootScene extends Phaser.Scene {
   constructor() {
@@ -57,7 +58,7 @@ export class BootScene extends Phaser.Scene {
     });
 
     this.load.on('loaderror', (file: Phaser.Loader.File) => {
-      console.warn(`Error cargando: ${file.key}`, file.url);
+      gameLogger.warn(`Error cargando: ${file.key}`, file.url);
     });
 
     // Cargar imágenes del Argentum
@@ -2146,7 +2147,7 @@ export class BootScene extends Phaser.Scene {
     };
 
     img.onerror = () => {
-      console.warn(`Failed to load icon: ${key}`);
+      gameLogger.warn(`Failed to load icon: ${key}`);
       // Crear un placeholder
       ctx.fillStyle = '#404040';
       ctx.fillRect(0, 0, size, size);

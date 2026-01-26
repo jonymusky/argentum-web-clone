@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { GAME_CONFIG, InventoryItem } from '../../config/GameConfig';
 import { getItemDefinition, getItemColor } from '../../config/ItemDefinitions';
 import { getItemIconType } from '../../config/ItemIcons';
+import { uiLogger } from '../../utils/Logger';
 
 export interface InventoryGridConfig {
   x: number;
@@ -115,11 +116,11 @@ export class InventoryGrid {
 
     if (isDoubleClick) {
       // Doble click: usar o equipar el item
-      console.log(`Double-clicked on item: ${item.name} (x${item.quantity})`);
+      uiLogger.debug(`Double-clicked on item: ${item.name} (x${item.quantity})`);
       this.scene.events.emit('inventory:use-item', { index, item });
     } else {
       // Click simple: solo seleccionar
-      console.log(`Clicked on item: ${item.name} (x${item.quantity})`);
+      uiLogger.debug(`Clicked on item: ${item.name} (x${item.quantity})`);
       this.scene.events.emit('inventory:slot-click', { index, item });
     }
   }

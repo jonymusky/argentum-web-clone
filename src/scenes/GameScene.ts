@@ -14,6 +14,7 @@ import { SpellDefinition, getSpellDefinition } from '../config/SpellDefinitions'
 import { socketManager } from '../network/SocketManager';
 import { PlayerData, PlayerMovedData, ItemPickedUpData, SpellCastedData, EnemyDamageData, EnemyDeathData, MeleeAttackedData, PlayerHpUpdateData, ItemRespawnData, PvPAttackedData, CriminalStatusData, PvPDeathData } from '../network/types';
 import { AudioManager, initAudioManager, getAudioManager, MAP_MUSIC } from '../audio';
+import { gameLogger } from '../utils/Logger';
 
 type Direction = 'north' | 'south' | 'east' | 'west';
 
@@ -165,7 +166,7 @@ export class GameScene extends Phaser.Scene {
     // Cargar definición del mapa inicial
     const mapDef = getMapDefinition(this.currentMapId);
     if (!mapDef) {
-      console.error(`Map ${this.currentMapId} not found!`);
+      gameLogger.error(`Map ${this.currentMapId} not found!`);
       return;
     }
     this.currentMapDef = mapDef;
@@ -246,7 +247,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private setupMultiplayer(): void {
-    console.log('[Multiplayer] Setting up multiplayer...');
+    gameLogger.debug('Setting up multiplayer...');
 
     // Obtener nombre del jugador del registry
     const registryName = this.registry.get('playerName');
@@ -257,7 +258,7 @@ export class GameScene extends Phaser.Scene {
 
     // Cargar jugadores iniciales que ya estaban conectados
     const initialPlayers = this.registry.get('initialPlayers') as PlayerData[] | undefined;
-    console.log('[Multiplayer] Initial players from registry:', initialPlayers);
+    gameLogger.debug('Initial players:', initialPlayers?.length || 0);
 
     if (initialPlayers && initialPlayers.length > 0) {
       initialPlayers.forEach(player => {
@@ -267,7 +268,7 @@ export class GameScene extends Phaser.Scene {
 
     // Configurar eventos del socket
     socketManager.onPlayerJoined((player: PlayerData) => {
-      console.log('[Multiplayer] Player joined event:', player);
+      gameLogger.debug('Player joined:', player.name);
       this.spawnRemotePlayer(player);
       this.events.emit('chat:message', {
         text: `${player.name} se ha conectado`,
@@ -378,10 +379,10 @@ export class GameScene extends Phaser.Scene {
   }
 
   private spawnRemotePlayer(playerData: PlayerData): void {
-    console.log('[Multiplayer] Spawning remote player:', playerData);
+    gameLogger.debug('Spawning remote player:', playerData.name);
 
     if (this.remotePlayers.has(playerData.id)) {
-      console.log('[Multiplayer] Player already exists, skipping');
+      gameLogger.debug('Player already exists, skipping');
       return;
     }
 
@@ -710,7 +711,7 @@ export class GameScene extends Phaser.Scene {
   private loadMap(mapId: number): void {
     const mapDef = getMapDefinition(mapId);
     if (!mapDef) {
-      console.error(`Map ${mapId} not found!`);
+      gameLogger.error(`Map ${mapId} not found!`);
       return;
     }
 

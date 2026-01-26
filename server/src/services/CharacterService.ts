@@ -1,6 +1,7 @@
 import { getSupabase } from '../config/supabase.js';
 import type { CharacterRow, CharacterUpdate } from '../types/database.js';
 import type { CharacterStats } from '../types.js';
+import { characterLogger } from '../utils/Logger.js';
 
 export interface CreateCharacterResult {
   success: boolean;
@@ -74,7 +75,7 @@ export class CharacterService {
         .single();
 
       if (error) {
-        console.error('[Character] Error creando personaje:', error);
+        characterLogger.error(' Error creando personaje:', error);
         return {
           success: false,
           error: error.message.includes('unique')
@@ -83,14 +84,14 @@ export class CharacterService {
         };
       }
 
-      console.log(`[Character] Personaje creado: ${name} (${stats?.race || 'human'} ${stats?.class || 'warrior'})`);
+      characterLogger.info(` Personaje creado: ${name} (${stats?.race || 'human'} ${stats?.class || 'warrior'})`);
 
       return {
         success: true,
         character: data as CharacterRow
       };
     } catch (err) {
-      console.error('[Character] Error:', err);
+      characterLogger.error(' Error:', err);
       return {
         success: false,
         error: 'Error interno del servidor'
@@ -112,13 +113,13 @@ export class CharacterService {
         .order('last_login', { ascending: false });
 
       if (error) {
-        console.error('[Character] Error obteniendo personajes:', error);
+        characterLogger.error(' Error obteniendo personajes:', error);
         return [];
       }
 
       return (data || []) as CharacterRow[];
     } catch (err) {
-      console.error('[Character] Error:', err);
+      characterLogger.error(' Error:', err);
       return [];
     }
   }
@@ -143,7 +144,7 @@ export class CharacterService {
 
       return data as CharacterRow;
     } catch (err) {
-      console.error('[Character] Error:', err);
+      characterLogger.error(' Error:', err);
       return null;
     }
   }
@@ -161,13 +162,13 @@ export class CharacterService {
         .eq('id', characterId);
 
       if (error) {
-        console.error('[Character] Error guardando personaje:', error);
+        characterLogger.error(' Error guardando personaje:', error);
         return false;
       }
 
       return true;
     } catch (err) {
-      console.error('[Character] Error:', err);
+      characterLogger.error(' Error:', err);
       return false;
     }
   }
@@ -186,11 +187,11 @@ export class CharacterService {
         .eq('user_id', userId);
 
       if (error) {
-        console.error('[Character] Error eliminando personaje:', error);
+        characterLogger.error(' Error eliminando personaje:', error);
         return false;
       }
 
-      console.log(`[Character] Personaje eliminado: ${characterId}`);
+      characterLogger.info(` Personaje eliminado: ${characterId}`);
       return true;
     } catch {
       return false;

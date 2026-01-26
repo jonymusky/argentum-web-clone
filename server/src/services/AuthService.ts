@@ -1,5 +1,6 @@
 import { getSupabaseAuth } from '../config/supabase.js';
 import type { AuthResponse, AuthError, User } from '@supabase/supabase-js';
+import { authLogger } from '../utils/Logger.js';
 
 export interface RegisterResult {
   success: boolean;
@@ -53,14 +54,14 @@ export class AuthService {
         };
       }
 
-      console.log(`[Auth] Usuario registrado: ${this.maskEmail(email)}`);
+      authLogger.info(` Usuario registrado: ${this.maskEmail(email)}`);
 
       return {
         success: true,
         user: data.user
       };
     } catch (err) {
-      console.error('[Auth] Error en registro:', err);
+      authLogger.error(' Error en registro:', err);
       return {
         success: false,
         error: 'Error interno del servidor'
@@ -94,7 +95,7 @@ export class AuthService {
         };
       }
 
-      console.log(`[Auth] Usuario logueado: ${this.maskEmail(email)}`);
+      authLogger.info(` Usuario logueado: ${this.maskEmail(email)}`);
 
       return {
         success: true,
@@ -102,7 +103,7 @@ export class AuthService {
         accessToken: data.session.access_token
       };
     } catch (err) {
-      console.error('[Auth] Error en login:', err);
+      authLogger.error(' Error en login:', err);
       return {
         success: false,
         error: 'Error interno del servidor'
@@ -120,7 +121,7 @@ export class AuthService {
       const { data, error } = await supabase.auth.getUser(token);
 
       if (error) {
-        console.log(`[Auth] Token verification failed: ${error.message}`);
+        authLogger.info(` Token verification failed: ${error.message}`);
         return null;
       }
 
@@ -131,7 +132,7 @@ export class AuthService {
 
       return data.user;
     } catch (err) {
-      console.error('[Auth] Token verification error:', err);
+      authLogger.error(' Token verification error:', err);
       return null;
     }
   }
@@ -144,7 +145,7 @@ export class AuthService {
       const supabase = getSupabaseAuth();
       await supabase.auth.signOut();
     } catch (err) {
-      console.error('[Auth] Error en logout:', err);
+      authLogger.error(' Error en logout:', err);
     }
   }
 

@@ -1,6 +1,8 @@
 // ProceduralMusic - Genera música ambiental procedural como fallback
 // Usado cuando no hay archivos MP3 disponibles
 
+import { audioLogger } from '../utils/Logger';
+
 type MusicStyle = 'town' | 'forest' | 'dungeon' | 'combat' | 'ocean' | 'mountain';
 
 interface Note {
@@ -53,7 +55,7 @@ export class ProceduralMusic {
       this.masterGain.gain.value = this.volume;
       return true;
     } catch (error) {
-      console.warn('Web Audio API not supported:', error);
+      audioLogger.warn('Web Audio API not supported:', error);
       return false;
     }
   }

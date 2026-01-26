@@ -3,6 +3,7 @@ import { createServer, Server as HttpServer } from 'http';
 import { Player } from './Player.js';
 import { authService } from './services/AuthService.js';
 import { characterService } from './services/CharacterService.js';
+import { serverLogger, gameLogger, chatLogger, pvpLogger } from './utils/Logger.js';
 import {
   ClientToServerEvents,
   ServerToClientEvents,
@@ -61,7 +62,7 @@ export class GameServer {
 
   private setupEventHandlers(): void {
     this.io.on('connection', (socket: TypedSocket) => {
-      console.log(`[Conexión] Socket conectado: ${socket.id}`);
+      serverLogger.debug(`Socket conectado: ${socket.id}`);
 
       // Auth handlers (solo si Supabase está habilitado)
       if (this.isSupabaseEnabled) {
@@ -338,7 +339,7 @@ export class GameServer {
       socket.data.characterId = character.id;
       socket.data.accessToken = data.accessToken;
 
-      console.log(`[Jugador] ${character.name} (${socket.id}) se unió al juego [Auth]`);
+      gameLogger.info(`${character.name} se unió al juego [Auth]`);
 
       // Notificar a otros jugadores
       socket.broadcast.emit('player:joined', player.toData());
@@ -372,7 +373,7 @@ export class GameServer {
         mapId: player.mapId
       });
     } catch (error) {
-      console.error('[CharacterSelect] Error:', error);
+      serverLogger.error('CharacterSelect error:', error);
       callback({ success: false, id: '', players: [], error: 'Error interno del servidor' });
     }
   }
@@ -427,7 +428,7 @@ export class GameServer {
     socket.data.playerId = socket.id;
     socket.data.playerName = trimmedName;
 
-    console.log(`[Jugador] ${trimmedName} (${socket.id}) se unió al juego [Guest]`);
+    gameLogger.info(`${trimmedName} se unió al juego [Guest]`);
 
     // Notificar a otros jugadores
     socket.broadcast.emit('player:joined', player.toData());
@@ -499,7 +500,7 @@ export class GameServer {
     // Broadcast a todos (incluyendo el emisor)
     this.io.emit('chat:message', message);
 
-    console.log(`[Chat] ${player.name}: ${trimmedText}`);
+    chatLogger.debug(`${player.name}: ${trimmedText}`);
   }
 
   private handleItemPickup(socket: TypedSocket, data: ItemPickupData): void {
@@ -514,7 +515,7 @@ export class GameServer {
       playerId: socket.id
     });
 
-    console.log(`[Item] ${player.name} recogió item en mapa ${data.mapId} (${data.x}, ${data.y})`);
+    gameLogger.debug(`${player.name} recogió item en mapa ${data.mapId}`);
   }
 
   private handleSpellCast(socket: TypedSocket, data: SpellCastData): void {
@@ -533,7 +534,7 @@ export class GameServer {
       mapId: data.mapId
     });
 
-    console.log(`[Spell] ${player.name} lanzó hechizo ${data.spellId} en mapa ${data.mapId}`);
+    gameLogger.debug(`${player.name} lanzó hechizo ${data.spellId}`);
   }
 
   private handleEnemyDamage(socket: TypedSocket, data: EnemyDamageData): void {
@@ -543,7 +544,7 @@ export class GameServer {
     // Broadcast a otros jugadores en el mismo mapa
     socket.broadcast.emit('enemy:damaged', data);
 
-    console.log(`[Combat] ${player.name} dañó enemigo ${data.enemyIndex} por ${data.damage} en mapa ${data.mapId}`);
+    gameLogger.debug(`${player.name} dañó enemigo por ${data.damage}`);
   }
 
   private handleEnemyDeath(socket: TypedSocket, data: EnemyDeathData): void {
@@ -553,7 +554,7 @@ export class GameServer {
     // Broadcast a otros jugadores en el mismo mapa
     socket.broadcast.emit('enemy:died', data);
 
-    console.log(`[Combat] ${player.name} mató enemigo ${data.enemyIndex} en mapa ${data.mapId}`);
+    gameLogger.debug(`${player.name} mató enemigo ${data.enemyIndex}`);
   }
 
   private handleMeleeAttack(socket: TypedSocket, data: MeleeAttackData): void {
@@ -591,7 +592,7 @@ export class GameServer {
     // Broadcast a otros jugadores en el mismo mapa
     socket.broadcast.emit('item:respawned', data);
 
-    console.log(`[Item] Respawn en mapa ${data.mapId} (${data.x}, ${data.y})`);
+    gameLogger.debug(`Item respawn en mapa ${data.mapId}`);
   }
 
   // ==================== PVP HANDLERS ====================
@@ -654,7 +655,7 @@ export class GameServer {
   }
 
   private handlePvPDeath(victim: Player, killer: Player, mapId: number): void {
-    console.log(`[PvP] ${killer.name} killed ${victim.name}`);
+    pvpLogger.info(`${killer.name} mató a ${victim.name}`);
 
     // Notify all players of the death
     this.io.emit('pvp:death', {
@@ -687,11 +688,11 @@ export class GameServer {
   private async handleDisconnect(socket: TypedSocket): Promise<void> {
     const player = this.players.get(socket.id);
     if (!player) {
-      console.log(`[Desconexión] Socket desconocido: ${socket.id}`);
+      serverLogger.debug(`Socket desconocido desconectado: ${socket.id}`);
       return;
     }
 
-    console.log(`[Desconexión] ${player.name} (${socket.id}) se desconectó`);
+    gameLogger.info(`${player.name} se desconectó`);
 
     // Guardar personaje si es persistente
     if (player.isPersistent() && player.characterId) {
@@ -732,7 +733,7 @@ export class GameServer {
       await this.saveAllPlayers();
     }, this.SAVE_INTERVAL);
 
-    console.log(`[AutoSave] Iniciado (cada ${this.SAVE_INTERVAL / 1000}s)`);
+    serverLogger.info(`AutoSave iniciado (cada ${this.SAVE_INTERVAL / 1000}s)`);
   }
 
   private async saveAllPlayers(): Promise<void> {
@@ -741,7 +742,7 @@ export class GameServer {
 
     if (persistentPlayers.length === 0) return;
 
-    console.log(`[AutoSave] Guardando ${persistentPlayers.length} jugadores...`);
+    serverLogger.debug(`AutoSave: guardando ${persistentPlayers.length} jugadores`);
 
     for (const player of persistentPlayers) {
       if (player.characterId) {
@@ -768,20 +769,20 @@ export class GameServer {
 
   start(): void {
     this.httpServer.listen(this.PORT, () => {
-      console.log('╔════════════════════════════════════════════╗');
-      console.log('║     ARGENTUM ONLINE - SERVIDOR WEBSOCKET   ║');
-      console.log('╠════════════════════════════════════════════╣');
-      console.log(`║  Puerto: ${this.PORT}                              ║`);
-      console.log(`║  URL: http://localhost:${this.PORT}                ║`);
-      console.log(`║  Auth: ${this.isSupabaseEnabled ? 'HABILITADO' : 'DESHABILITADO (modo guest)'}          ║`);
-      console.log('╚════════════════════════════════════════════╝');
+      serverLogger.info('╔════════════════════════════════════════════╗');
+      serverLogger.info('║     ARGENTUM ONLINE - SERVIDOR WEBSOCKET   ║');
+      serverLogger.info('╠════════════════════════════════════════════╣');
+      serverLogger.info(`║  Puerto: ${this.PORT}                              ║`);
+      serverLogger.info(`║  URL: http://localhost:${this.PORT}                ║`);
+      serverLogger.info(`║  Auth: ${this.isSupabaseEnabled ? 'HABILITADO' : 'DESHABILITADO (modo guest)'}          ║`);
+      serverLogger.info('╚════════════════════════════════════════════╝');
 
       this.startAutoSave();
     });
   }
 
   async stop(): Promise<void> {
-    console.log('[Server] Deteniendo servidor...');
+    serverLogger.info('Deteniendo servidor...');
 
     this.stopAutoSave();
 

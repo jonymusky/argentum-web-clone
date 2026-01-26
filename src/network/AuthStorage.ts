@@ -1,5 +1,7 @@
 // Manejo seguro de tokens de autenticación en localStorage
 
+import { authLogger } from '../utils/Logger';
+
 const STORAGE_KEYS = {
   ACCESS_TOKEN: 'argentum_access_token',
   USER_ID: 'argentum_user_id',
@@ -20,7 +22,7 @@ class AuthStorage {
       localStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN, accessToken);
       localStorage.setItem(STORAGE_KEYS.USER_ID, userId);
     } catch (error) {
-      console.warn('[AuthStorage] No se pudo guardar en localStorage:', error);
+      authLogger.warn('No se pudo guardar en localStorage:', error);
     }
   }
 
@@ -60,7 +62,7 @@ class AuthStorage {
       localStorage.removeItem(STORAGE_KEYS.ACCESS_TOKEN);
       localStorage.removeItem(STORAGE_KEYS.USER_ID);
     } catch (error) {
-      console.warn('[AuthStorage] No se pudo limpiar localStorage:', error);
+      authLogger.warn('No se pudo limpiar localStorage:', error);
     }
   }
 
