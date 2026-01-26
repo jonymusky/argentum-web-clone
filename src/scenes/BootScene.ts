@@ -60,12 +60,6 @@ export class BootScene extends Phaser.Scene {
       console.warn(`Error cargando: ${file.key}`, file.url);
     });
 
-    this.load.on('filecomplete', (key: string) => {
-      if (key.startsWith('music_')) {
-        console.log(`[BootScene] Música cargada: ${key}`);
-      }
-    });
-
     // Cargar imágenes del Argentum
     this.load.image('grass-texture', 'assets/graficos/6000.png');
 
@@ -2128,7 +2122,6 @@ export class BootScene extends Phaser.Scene {
       loadedCount++;
     });
 
-    console.log(`Created ${loadedCount} icons (${itemIconTypes.length} items, ${spellIconTypes.length} spells)`);
   }
 
   private createIconFromSvgSync(key: string, dataUrl: string, size: number): void {
