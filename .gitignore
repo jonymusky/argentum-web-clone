@@ -45,3 +45,4 @@ playwright/.cache/
 
 # Claude
 .claude/
+tools/ao-resources/
