@@ -67,7 +67,6 @@ describe('Sistema PvP - Zonas Seguras', () => {
     it('Todas las zonas seguras tienen dangerLevel bajo (1-2)', () => {
       for (const mapId of SAFE_ZONE_IDS) {
         const map = getMapDefinition(mapId);
-        console.log(`DEBUG: Map ${mapId} (${map?.displayName}) dangerLevel = ${map?.dangerLevel}`);
 
         expect(
           map?.dangerLevel,

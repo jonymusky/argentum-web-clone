@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Test de Sprites de Criaturas - Argentum Online</title>
+  <style>
+    body {
+      background: #1a1a2e;
+      color: #eee;
+      font-family: Arial, sans-serif;
+      padding: 20px;
+      margin: 0;
+    }
+    h1 {
+      color: #ffd700;
+      text-align: center;
+    }
+    .creatures-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 20px;
+      padding: 20px;
+    }
+    .creature-card {
+      background: #2a2a4a;
+      border: 2px solid #4a4a6a;
+      border-radius: 8px;
+      padding: 15px;
+      text-align: center;
+    }
+    .creature-card h3 {
+      margin: 0 0 10px 0;
+      color: #ffd700;
+      font-size: 14px;
+    }
+    .creature-canvas {
+      background: #0a0a1a;
+      border: 1px solid #3a3a5a;
+      display: block;
+      margin: 0 auto 10px;
+    }
+    .direction-btns {
+      display: flex;
+      justify-content: center;
+      gap: 5px;
+      margin-top: 10px;
+    }
+    .direction-btns button {
+      padding: 5px 10px;
+      background: #4a4a6a;
+      border: none;
+      color: #fff;
+      cursor: pointer;
+      border-radius: 4px;
+      font-size: 11px;
+    }
+    .direction-btns button:hover {
+      background: #6a6a8a;
+    }
+    .direction-btns button.active {
+      background: #ffd700;
+      color: #000;
+    }
+    .status {
+      font-size: 11px;
+      color: #888;
+      margin-top: 5px;
+    }
+    .status.error {
+      color: #ff4444;
+    }
+    .status.ok {
+      color: #44ff44;
+    }
+    .controls {
+      text-align: center;
+      margin-bottom: 20px;
+    }
+    .controls button {
+      padding: 10px 20px;
+      margin: 0 5px;
+      background: #ffd700;
+      border: none;
+      color: #000;
+      cursor: pointer;
+      border-radius: 4px;
+      font-weight: bold;
+    }
+    .controls button:hover {
+      background: #ffec8b;
+    }
+  </style>
+</head>
+<body>
+  <h1>🎮 Test de Sprites de Criaturas</h1>
+
+  <div class="controls">
+    <button onclick="setAllDirection('south')">Sur ↓</button>
+    <button onclick="setAllDirection('north')">Norte ↑</button>
+    <button onclick="setAllDirection('east')">Este →</button>
+    <button onclick="setAllDirection('west')">Oeste ←</button>
+    <button onclick="toggleAnimation()">⏯ Play/Pause</button>
+  </div>
+
+  <div class="creatures-grid" id="creatures-grid"></div>
+
+  <script>
+    // Configuración de criaturas (copiado de CreatureSprites.ts)
+    const CREATURES = {
+      'Lobo': {
+        file: 'wolf.png',
+        atlasJson: 'wolf.json',
+        animations: {
+          walkSouth: ['south_0', 'south_1', 'south_2', 'south_3', 'south_4', 'south_5'],
+          walkEast: ['east_0', 'east_1', 'east_2', 'east_3', 'east_4', 'east_5'],
+          walkNorth: ['north_0', 'north_1', 'north_2', 'north_3', 'north_4', 'north_5'],
+          walkWest: ['west_0', 'west_1', 'west_2', 'west_3', 'west_4', 'west_5'],
+          idle: 'south_0'
+        },
+        scale: 1.0
+      },
+      'Oso': {
+        file: 'bear-uniform.png',
+        atlasJson: 'bear-auto.json',
+        animations: {
+          walkSouth: ['south_0', 'south_1', 'south_2', 'south_3', 'south_4', 'south_5'],
+          walkEast: ['east_0', 'east_1', 'east_2', 'east_3', 'east_4', 'east_5'],
+          walkNorth: ['north_0', 'north_1', 'north_2', 'north_3', 'north_4', 'north_5'],
+          walkWest: ['west_0', 'west_1', 'west_2', 'west_3', 'west_4', 'west_5'],
+          idle: 'south_0'
+        },
+        scale: 1.0
+      },
+      'Araña Gigante': {
+        file: 'spider-uniform.png',
+        atlasJson: 'spider-auto.json',
+        animations: {
+          walkSouth: ['south_1', 'south_2', 'south_3', 'south_4', 'south_5'],
+          walkEast: ['east_1', 'east_2', 'east_3', 'east_4', 'east_5'],
+          walkNorth: ['north_1', 'north_2', 'north_3', 'north_4', 'north_5'],
+          walkWest: ['west_1', 'west_2', 'west_3', 'west_4', 'west_5'],
+          idle: 'south_1'
+        },
+        scale: 1.5
+      },
+      'Araña Venenosa': {
+        file: 'spider-black-uniform.png',
+        atlasJson: 'spider-black-auto.json',
+        animations: {
+          walkSouth: ['south_1', 'south_2', 'south_3', 'south_4', 'south_5'],
+          walkEast: ['east_1', 'east_2', 'east_3', 'east_4', 'east_5'],
+          walkNorth: ['north_1', 'north_2', 'north_3', 'north_4', 'north_5'],
+          walkWest: ['west_1', 'west_2', 'west_3', 'west_4', 'west_5'],
+          idle: 'south_1'
+        },
+        scale: 1.5
+      },
+      'Esqueleto': {
+        file: 'skeleton-uniform.png',
+        atlasJson: 'skeleton-auto.json',
+        animations: {
+          walkSouth: ['south_0', 'south_1', 'south_2', 'south_3', 'south_4', 'south_5'],
+          walkEast: ['east_0', 'east_1', 'east_2', 'east_3', 'east_4', 'east_5'],
+          walkNorth: ['north_0', 'north_1', 'north_2', 'north_3', 'north_4', 'north_5'],
+          walkWest: ['west_0', 'west_1', 'west_2', 'west_3', 'west_4', 'west_5'],
+          idle: 'south_0'
+        },
+        scale: 1.5
+      },
+      'Zombie': {
+        file: 'zombie-uniform.png',
+        atlasJson: 'zombie-auto.json',
+        animations: {
+          walkSouth: ['south_0', 'south_1', 'south_2', 'south_3', 'south_4', 'south_5'],
+          walkEast: ['east_0', 'east_1', 'east_2', 'east_3', 'east_4', 'east_5'],
+          walkNorth: ['north_0', 'north_1', 'north_2', 'north_3', 'north_4', 'north_5'],
+          walkWest: ['west_0', 'west_1', 'west_2', 'west_3', 'west_4', 'west_5'],
+          idle: 'south_0'
+        },
+        scale: 1.5
+      },
+      'Goblin': {
+        file: 'goblin-uniform.png',
+        atlasJson: 'goblin-auto.json',
+        animations: {
+          walkSouth: ['south_0', 'south_1', 'south_2', 'south_3', 'south_4', 'south_5'],
+          walkEast: ['east_0', 'east_1', 'east_2', 'east_3', 'east_4', 'east_5'],
+          walkNorth: ['north_0', 'north_1', 'north_2', 'north_3', 'north_4', 'north_5'],
+          walkWest: ['west_0', 'west_1', 'west_2', 'west_3', 'west_4', 'west_5'],
+          idle: 'south_0'
+        },
+        scale: 1.0
+      }
+    };
+
+    // Estado global
+    const creatureStates = {};
+    let isAnimating = true;
+    let globalDirection = 'south';
+
+    // Cargar atlas JSON
+    async function loadAtlas(atlasPath) {
+      try {
+        const response = await fetch(`assets/creatures/${atlasPath}`);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return await response.json();
+      } catch (e) {
+        console.error(`Error loading ${atlasPath}:`, e);
+        return null;
+      }
+    }
+
+    // Cargar imagen
+    function loadImage(imagePath) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error(`Failed to load ${imagePath}`));
+        img.src = `assets/creatures/${imagePath}`;
+      });
+    }
+
+    // Dibujar frame en canvas
+    function drawFrame(ctx, img, frame, canvasWidth, canvasHeight, scale) {
+      ctx.clearRect(0, 0, canvasWidth, canvasHeight);
+
+      if (!frame) {
+        ctx.fillStyle = '#ff0000';
+        ctx.fillText('Frame not found', 10, 50);
+        return;
+      }
+
+      const f = frame.frame;
+      const scaledW = f.w * scale;
+      const scaledH = f.h * scale;
+      const x = (canvasWidth - scaledW) / 2;
+      const y = (canvasHeight - scaledH) / 2;
+
+      ctx.drawImage(
+        img,
+        f.x, f.y, f.w, f.h,
+        x, y, scaledW, scaledH
+      );
+    }
+
+    // Crear card para criatura
+    async function createCreatureCard(name, config) {
+      const card = document.createElement('div');
+      card.className = 'creature-card';
+      card.innerHTML = `
+        <h3>${name}</h3>
+        <canvas class="creature-canvas" width="150" height="150"></canvas>
+        <div class="direction-btns">
+          <button data-dir="south" class="active">↓ S</button>
+          <button data-dir="north">↑ N</button>
+          <button data-dir="east">→ E</button>
+          <button data-dir="west">← O</button>
+        </div>
+        <div class="status">Cargando...</div>
+      `;
+
+      const canvas = card.querySelector('canvas');
+      const ctx = canvas.getContext('2d');
+      const status = card.querySelector('.status');
+
+      try {
+        const [atlas, img] = await Promise.all([
+          loadAtlas(config.atlasJson),
+          loadImage(config.file)
+        ]);
+
+        if (!atlas) throw new Error('Atlas no cargado');
+
+        // Guardar estado
+        creatureStates[name] = {
+          atlas,
+          img,
+          config,
+          canvas,
+          ctx,
+          direction: 'south',
+          frameIndex: 0,
+          status
+        };
+
+        // Verificar frames
+        const dir = 'south';
+        const animKey = `walk${dir.charAt(0).toUpperCase() + dir.slice(1)}`;
+        const frames = config.animations[animKey];
+        const missingFrames = frames.filter(f => !atlas.frames[f]);
+
+        if (missingFrames.length > 0) {
+          status.className = 'status error';
+          status.textContent = `⚠ Faltan: ${missingFrames.join(', ')}`;
+        } else {
+          status.className = 'status ok';
+          status.textContent = `✓ ${Object.keys(atlas.frames).length} frames`;
+        }
+
+        // Dibujar frame inicial
+        const firstFrame = atlas.frames[config.animations.idle];
+        drawFrame(ctx, img, firstFrame, 150, 150, config.scale);
+
+        // Botones de dirección
+        card.querySelectorAll('.direction-btns button').forEach(btn => {
+          btn.addEventListener('click', () => {
+            card.querySelectorAll('.direction-btns button').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            creatureStates[name].direction = btn.dataset.dir;
+            creatureStates[name].frameIndex = 0;
+          });
+        });
+
+      } catch (e) {
+        status.className = 'status error';
+        status.textContent = `✗ Error: ${e.message}`;
+      }
+
+      return card;
+    }
+
+    // Animación
+    function animate() {
+      if (!isAnimating) {
+        requestAnimationFrame(animate);
+        return;
+      }
+
+      Object.entries(creatureStates).forEach(([name, state]) => {
+        if (!state.atlas || !state.img) return;
+
+        const dir = state.direction;
+        const animKey = `walk${dir.charAt(0).toUpperCase() + dir.slice(1)}`;
+        const frames = state.config.animations[animKey];
+
+        if (!frames || frames.length === 0) return;
+
+        const frameName = frames[state.frameIndex % frames.length];
+        const frame = state.atlas.frames[frameName];
+
+        drawFrame(state.ctx, state.img, frame, 150, 150, state.config.scale);
+
+        state.frameIndex = (state.frameIndex + 1) % frames.length;
+      });
+
+      setTimeout(() => requestAnimationFrame(animate), 150); // ~6 FPS
+    }
+
+    // Funciones globales
+    function setAllDirection(dir) {
+      globalDirection = dir;
+      Object.values(creatureStates).forEach(state => {
+        state.direction = dir;
+        state.frameIndex = 0;
+      });
+      document.querySelectorAll('.direction-btns button').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.dir === dir);
+      });
+    }
+
+    function toggleAnimation() {
+      isAnimating = !isAnimating;
+    }
+
+    // Inicializar
+    async function init() {
+      const grid = document.getElementById('creatures-grid');
+
+      for (const [name, config] of Object.entries(CREATURES)) {
+        const card = await createCreatureCard(name, config);
+        grid.appendChild(card);
+      }
+
+      animate();
+    }
+
+    init();
+  </script>
+</body>
+</html>

@@ -97,9 +97,9 @@ export const CREATURE_SPRITES: Record<string, CreatureSpriteConfig> = {
   },
 
   // === OSOS ===
-  // bear.png + bear-auto.json (auto-generado)
+  // bear-uniform.png + bear-auto.json (generado con grid uniforme)
   'Oso': {
-    file: 'bear.png',
+    file: 'bear-uniform.png',
     atlasJson: 'bear-auto.json',
     animations: {
       walkSouth: ['south_0', 'south_1', 'south_2', 'south_3', 'south_4', 'south_5'],
@@ -108,14 +108,14 @@ export const CREATURE_SPRITES: Record<string, CreatureSpriteConfig> = {
       walkWest: ['west_0', 'west_1', 'west_2', 'west_3', 'west_4', 'west_5'],
       idle: 'south_0'
     },
-    scale: 0.8,
-    nameOffsetY: -35
+    scale: 1.0,
+    nameOffsetY: -45
   },
 
   // === ARAÑAS ===
-  // spider.png + spider-auto.json (auto-generado)
+  // spider-uniform.png + spider-auto.json (generado con grid uniforme)
   'Araña Gigante': {
-    file: 'spider.png',
+    file: 'spider-uniform.png',
     atlasJson: 'spider-auto.json',
     animations: {
       walkSouth: ['south_1', 'south_2', 'south_3', 'south_4', 'south_5'],
@@ -124,11 +124,11 @@ export const CREATURE_SPRITES: Record<string, CreatureSpriteConfig> = {
       walkWest: ['west_1', 'west_2', 'west_3', 'west_4', 'west_5'],
       idle: 'south_1'
     },
-    scale: 1.2,
-    nameOffsetY: -20
+    scale: 1.5,
+    nameOffsetY: -25
   },
   'Araña del Bosque': {
-    file: 'spider.png',
+    file: 'spider-uniform.png',
     atlasJson: 'spider-auto.json',
     animations: {
       walkSouth: ['south_1', 'south_2', 'south_3', 'south_4', 'south_5'],
@@ -137,11 +137,11 @@ export const CREATURE_SPRITES: Record<string, CreatureSpriteConfig> = {
       walkWest: ['west_1', 'west_2', 'west_3', 'west_4', 'west_5'],
       idle: 'south_1'
     },
-    scale: 1.0,
-    nameOffsetY: -18
+    scale: 1.3,
+    nameOffsetY: -22
   },
   'Araña Venenosa': {
-    file: 'spider-black.png',
+    file: 'spider-black-uniform.png',
     atlasJson: 'spider-black-auto.json',
     animations: {
       walkSouth: ['south_1', 'south_2', 'south_3', 'south_4', 'south_5'],
@@ -150,14 +150,14 @@ export const CREATURE_SPRITES: Record<string, CreatureSpriteConfig> = {
       walkWest: ['west_1', 'west_2', 'west_3', 'west_4', 'west_5'],
       idle: 'south_1'
     },
-    scale: 1.2,
-    nameOffsetY: -20
+    scale: 1.5,
+    nameOffsetY: -25
   },
 
   // === ESQUELETOS ===
-  // skeleton.png + skeleton-auto.json (auto-generado)
+  // skeleton-uniform.png + skeleton-auto.json (generado con grid uniforme)
   'Esqueleto': {
-    file: 'skeleton.png',
+    file: 'skeleton-uniform.png',
     atlasJson: 'skeleton-auto.json',
     animations: {
       walkSouth: ['south_0', 'south_1', 'south_2', 'south_3', 'south_4', 'south_5'],
@@ -166,11 +166,11 @@ export const CREATURE_SPRITES: Record<string, CreatureSpriteConfig> = {
       walkWest: ['west_0', 'west_1', 'west_2', 'west_3', 'west_4', 'west_5'],
       idle: 'south_0'
     },
-    scale: 1.2,
-    nameOffsetY: -25
+    scale: 1.5,
+    nameOffsetY: -30
   },
   'Esqueleto Guerrero': {
-    file: 'skeleton.png',
+    file: 'skeleton-uniform.png',
     atlasJson: 'skeleton-auto.json',
     animations: {
       walkSouth: ['south_0', 'south_1', 'south_2', 'south_3', 'south_4', 'south_5'],
@@ -179,11 +179,11 @@ export const CREATURE_SPRITES: Record<string, CreatureSpriteConfig> = {
       walkWest: ['west_0', 'west_1', 'west_2', 'west_3', 'west_4', 'west_5'],
       idle: 'south_0'
     },
-    scale: 1.4,
-    nameOffsetY: -28
+    scale: 1.7,
+    nameOffsetY: -35
   },
   'Esqueleto Antiguo': {
-    file: 'skeleton.png',
+    file: 'skeleton-uniform.png',
     atlasJson: 'skeleton-auto.json',
     animations: {
       walkSouth: ['south_0', 'south_1', 'south_2', 'south_3', 'south_4', 'south_5'],
@@ -192,15 +192,31 @@ export const CREATURE_SPRITES: Record<string, CreatureSpriteConfig> = {
       walkWest: ['west_0', 'west_1', 'west_2', 'west_3', 'west_4', 'west_5'],
       idle: 'south_0'
     },
-    scale: 1.2,
-    nameOffsetY: -25
+    scale: 1.5,
+    nameOffsetY: -30
   },
 
   // === ZOMBIES ===
-  // zombie.png + zombie-auto.json (auto-generado)
+  // zombie-uniform.png + zombie-auto.json (generado con grid uniforme)
   'Zombie': {
-    file: 'zombie.png',
+    file: 'zombie-uniform.png',
     atlasJson: 'zombie-auto.json',
+    animations: {
+      walkSouth: ['south_0', 'south_1', 'south_2', 'south_3', 'south_4', 'south_5'],
+      walkEast: ['east_0', 'east_1', 'east_2', 'east_3', 'east_4', 'east_5'],
+      walkNorth: ['north_0', 'north_1', 'north_2', 'north_3', 'north_4', 'north_5'],
+      walkWest: ['west_0', 'west_1', 'west_2', 'west_3', 'west_4', 'west_5'],
+      idle: 'south_0'
+    },
+    scale: 1.5,
+    nameOffsetY: -35
+  },
+
+  // === GOBLINS ===
+  // goblin-uniform.png + goblin-auto.json (generado con grid uniforme)
+  'Goblin': {
+    file: 'goblin-uniform.png',
+    atlasJson: 'goblin-auto.json',
     animations: {
       walkSouth: ['south_0', 'south_1', 'south_2', 'south_3', 'south_4', 'south_5'],
       walkEast: ['east_0', 'east_1', 'east_2', 'east_3', 'east_4', 'east_5'],
@@ -211,24 +227,8 @@ export const CREATURE_SPRITES: Record<string, CreatureSpriteConfig> = {
     scale: 1.0,
     nameOffsetY: -30
   },
-
-  // === GOBLINS ===
-  // goblin.png + goblin-auto.json (auto-generado)
-  'Goblin': {
-    file: 'goblin.png',
-    atlasJson: 'goblin-auto.json',
-    animations: {
-      walkSouth: ['south_0', 'south_1', 'south_2', 'south_3', 'south_4', 'south_5'],
-      walkEast: ['east_0', 'east_1', 'east_2', 'east_3', 'east_4', 'east_5'],
-      walkNorth: ['north_0', 'north_1', 'north_2', 'north_3', 'north_4', 'north_5'],
-      walkWest: ['west_0', 'west_1', 'west_2', 'west_3', 'west_4', 'west_5'],
-      idle: 'south_0'
-    },
-    scale: 1.2,
-    nameOffsetY: -25
-  },
   'Duende Maligno': {
-    file: 'goblin.png',
+    file: 'goblin-uniform.png',
     atlasJson: 'goblin-auto.json',
     animations: {
       walkSouth: ['south_0', 'south_1', 'south_2', 'south_3', 'south_4', 'south_5'],
@@ -237,8 +237,8 @@ export const CREATURE_SPRITES: Record<string, CreatureSpriteConfig> = {
       walkWest: ['west_0', 'west_1', 'west_2', 'west_3', 'west_4', 'west_5'],
       idle: 'south_0'
     },
-    scale: 1.0,
-    nameOffsetY: -22
+    scale: 0.85,
+    nameOffsetY: -26
   },
 
   // === TROLLS ===

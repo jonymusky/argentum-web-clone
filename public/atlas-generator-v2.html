@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Atlas Generator v2 - Argentum Online</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      background: #1a1a2e;
+      color: #fff;
+      font-family: 'Segoe UI', Arial, sans-serif;
+      padding: 20px;
+      margin: 0;
+    }
+    h1 { color: #ffd700; text-align: center; margin-bottom: 20px; }
+    .container { display: flex; gap: 20px; flex-wrap: wrap; }
+    .controls {
+      width: 320px;
+      background: #2a2a4a;
+      padding: 20px;
+      border-radius: 8px;
+    }
+    .preview { flex: 1; min-width: 500px; }
+    canvas {
+      border: 2px solid #4a4a6a;
+      background: #0a0a1a;
+      display: block;
+      max-width: 100%;
+    }
+    label {
+      display: block;
+      margin: 12px 0 4px;
+      color: #aaa;
+      font-size: 12px;
+    }
+    input[type="number"], select {
+      width: 100%;
+      padding: 8px;
+      background: #1a1a2e;
+      border: 1px solid #4a4a6a;
+      color: #fff;
+      border-radius: 4px;
+    }
+    .btn-row { display: flex; gap: 8px; margin: 15px 0; }
+    button {
+      flex: 1;
+      padding: 10px;
+      background: #4a6a8a;
+      border: none;
+      color: white;
+      cursor: pointer;
+      border-radius: 4px;
+      font-weight: bold;
+    }
+    button:hover { background: #5a7a9a; }
+    button.primary { background: #ffd700; color: #000; }
+    button.primary:hover { background: #ffec8b; }
+    #output {
+      background: #0a0a1a;
+      padding: 15px;
+      margin-top: 15px;
+      white-space: pre;
+      font-size: 11px;
+      font-family: monospace;
+      max-height: 300px;
+      overflow-y: auto;
+      border-radius: 4px;
+      border: 1px solid #4a4a6a;
+    }
+    .json-output {
+      background: #0a0a1a;
+      padding: 15px;
+      margin-top: 20px;
+      white-space: pre-wrap;
+      font-size: 11px;
+      font-family: monospace;
+      max-height: 400px;
+      overflow-y: auto;
+      border-radius: 4px;
+      border: 2px solid #ffd700;
+    }
+    #frames {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 15px;
+      background: #2a2a4a;
+      padding: 15px;
+      border-radius: 8px;
+    }
+    .frame-box {
+      text-align: center;
+      background: #1a1a2e;
+      padding: 5px;
+      border-radius: 4px;
+    }
+    .frame-box canvas {
+      border: 1px solid #4a4a6a;
+      background: #0a0a1a;
+    }
+    .frame-box span {
+      display: block;
+      font-size: 10px;
+      color: #888;
+      margin-top: 3px;
+    }
+    .frame-box.active span { color: #ffd700; }
+    .section-title {
+      color: #ffd700;
+      margin: 20px 0 10px;
+      font-size: 14px;
+      border-bottom: 1px solid #4a4a6a;
+      padding-bottom: 5px;
+    }
+    .row-order {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .row-order .row-item {
+      background: #1a1a2e;
+      padding: 5px 10px;
+      border-radius: 4px;
+      font-size: 12px;
+    }
+    .copy-btn {
+      position: absolute;
+      top: 5px;
+      right: 5px;
+      padding: 5px 10px;
+      font-size: 10px;
+    }
+    .json-container {
+      position: relative;
+    }
+    .success { color: #4f4; }
+    .file-select {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 15px;
+    }
+    .file-select select { flex: 1; }
+  </style>
+</head>
+<body>
+  <h1>Atlas Generator v2</h1>
+
+  <div class="container">
+    <div class="controls">
+      <div class="file-select">
+        <select id="spriteSelect">
+          <option value="bear.png">Oso (bear.png)</option>
+          <option value="spider.png">Araña (spider.png)</option>
+          <option value="spider-black.png">Araña Venenosa (spider-black.png)</option>
+          <option value="skeleton.png">Esqueleto (skeleton.png)</option>
+          <option value="zombie.png">Zombie (zombie.png)</option>
+          <option value="goblin.png">Goblin (goblin.png)</option>
+          <option value="wolf.png">Lobo (wolf.png)</option>
+          <option value="troll.png">Troll (troll.png)</option>
+          <option value="deer.png">Ciervo (deer.png)</option>
+          <option value="fox.png">Zorro (fox.png)</option>
+          <option value="dark-knight.png">Caballero Oscuro (dark-knight.png)</option>
+          <option value="shark.png">Tiburón (shark.png)</option>
+        </select>
+        <button onclick="loadSelectedSprite()">Cargar</button>
+      </div>
+
+      <div class="section-title">Configuración de Frames</div>
+
+      <label>Ancho del Frame:</label>
+      <input type="number" id="frameWidth" value="64" min="10" max="500">
+
+      <label>Alto del Frame:</label>
+      <input type="number" id="frameHeight" value="64" min="10" max="500">
+
+      <label>Margen X (inicio):</label>
+      <input type="number" id="marginX" value="0" min="0" max="200">
+
+      <label>Margen Y (inicio):</label>
+      <input type="number" id="marginY" value="0" min="0" max="200">
+
+      <label>Espacio entre columnas:</label>
+      <input type="number" id="spacingX" value="0" min="0" max="100">
+
+      <label>Espacio entre filas:</label>
+      <input type="number" id="spacingY" value="0" min="0" max="100">
+
+      <label>Frames por Fila:</label>
+      <input type="number" id="framesPerRow" value="6" min="1" max="20">
+
+      <label>Total de Filas:</label>
+      <input type="number" id="totalRows" value="4" min="1" max="20">
+
+      <div class="section-title">Orden de Filas (direcciones)</div>
+      <label>Fila 0:</label>
+      <select id="row0"><option value="south">South</option><option value="east">East</option><option value="north">North</option><option value="west">West</option></select>
+      <label>Fila 1:</label>
+      <select id="row1"><option value="east" selected>East</option><option value="south">South</option><option value="north">North</option><option value="west">West</option></select>
+      <label>Fila 2:</label>
+      <select id="row2"><option value="north" selected>North</option><option value="south">South</option><option value="east">East</option><option value="west">West</option></select>
+      <label>Fila 3:</label>
+      <select id="row3"><option value="west" selected>West</option><option value="south">South</option><option value="east">East</option><option value="north">North</option></select>
+
+      <label>Índice inicial de frame:</label>
+      <input type="number" id="startIndex" value="0" min="0" max="10">
+
+      <div class="btn-row">
+        <button onclick="autoDetect()">Auto Detectar</button>
+        <button onclick="updatePreview()">Actualizar</button>
+      </div>
+
+      <div id="output"></div>
+    </div>
+
+    <div class="preview">
+      <div class="section-title">Spritesheet con Grid</div>
+      <canvas id="mainCanvas"></canvas>
+
+      <div class="section-title">Frames Extraídos (primeros 24)</div>
+      <div id="frames"></div>
+
+      <div class="section-title">JSON del Atlas</div>
+      <div class="json-container">
+        <button class="copy-btn" onclick="copyJson()">Copiar JSON</button>
+        <div class="json-output" id="jsonOutput">Carga un sprite y ajusta los parámetros...</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let img = new Image();
+    let currentFileName = 'bear.png';
+
+    function loadSelectedSprite() {
+      currentFileName = document.getElementById('spriteSelect').value;
+      img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.src = `assets/creatures/${currentFileName}`;
+      img.onload = () => {
+        document.getElementById('mainCanvas').width = Math.min(img.width, 800);
+        document.getElementById('mainCanvas').height = Math.min(img.height, 800);
+        autoDetect();
+      };
+      img.onerror = () => {
+        document.getElementById('output').textContent = `Error: No se pudo cargar ${currentFileName}`;
+      };
+    }
+
+    function autoDetect() {
+      if (!img.complete || !img.naturalWidth) return;
+
+      const canvas = document.createElement('canvas');
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+
+      const imageData = ctx.getImageData(0, 0, img.width, img.height);
+      const data = imageData.data;
+
+      // Find rows with content
+      const rows = [];
+      let currentRow = null;
+
+      for (let y = 0; y < img.height; y++) {
+        let rowHasContent = false;
+        let minX = img.width, maxX = 0;
+
+        for (let x = 0; x < img.width; x++) {
+          const idx = (y * img.width + x) * 4;
+          const alpha = data[idx + 3];
+
+          if (alpha > 20) {
+            rowHasContent = true;
+            minX = Math.min(minX, x);
+            maxX = Math.max(maxX, x);
+          }
+        }
+
+        if (rowHasContent) {
+          if (!currentRow) {
+            currentRow = { startY: y, endY: y, minX, maxX };
+          } else {
+            currentRow.endY = y;
+            currentRow.minX = Math.min(currentRow.minX, minX);
+            currentRow.maxX = Math.max(currentRow.maxX, maxX);
+          }
+        } else if (currentRow && (y - currentRow.endY) > 3) {
+          if (currentRow.endY - currentRow.startY > 10) {
+            rows.push(currentRow);
+          }
+          currentRow = null;
+        }
+      }
+      if (currentRow && currentRow.endY - currentRow.startY > 10) {
+        rows.push(currentRow);
+      }
+
+      let info = `=== AUTO DETECTADO ===\n`;
+      info += `Imagen: ${img.width}x${img.height}\n`;
+      info += `Filas detectadas: ${rows.length}\n\n`;
+
+      // Analyze each row for sprites
+      let allSprites = [];
+      rows.forEach((row, i) => {
+        const sprites = [];
+        let currentSprite = null;
+
+        for (let x = 0; x < img.width; x++) {
+          let colHasContent = false;
+
+          for (let y = row.startY; y <= row.endY; y++) {
+            const idx = (y * img.width + x) * 4;
+            if (data[idx + 3] > 20) {
+              colHasContent = true;
+              break;
+            }
+          }
+
+          if (colHasContent) {
+            if (!currentSprite) {
+              currentSprite = { startX: x, endX: x };
+            } else {
+              currentSprite.endX = x;
+            }
+          } else if (currentSprite && (x - currentSprite.endX) > 3) {
+            if (currentSprite.endX - currentSprite.startX > 10) {
+              sprites.push(currentSprite);
+            }
+            currentSprite = null;
+          }
+        }
+        if (currentSprite && currentSprite.endX - currentSprite.startX > 10) {
+          sprites.push(currentSprite);
+        }
+
+        allSprites.push({ row, sprites });
+        info += `Fila ${i}: Y=${row.startY}-${row.endY} (h=${row.endY - row.startY + 1}), ${sprites.length} sprites\n`;
+      });
+
+      // Calculate recommended values from first row with sprites
+      if (allSprites.length > 0 && allSprites[0].sprites.length > 0) {
+        const firstRow = allSprites[0];
+        const sprites = firstRow.sprites;
+
+        // Use median width for more accurate detection
+        const widths = sprites.map(s => s.endX - s.startX + 1);
+        const frameWidth = Math.ceil(widths.reduce((a, b) => a + b, 0) / widths.length);
+        const frameHeight = Math.ceil(firstRow.row.endY - firstRow.row.startY + 1);
+
+        const marginX = sprites[0].startX;
+        const marginY = firstRow.row.startY;
+
+        // Calculate spacing
+        let spacingX = 0;
+        if (sprites.length > 1) {
+          const gaps = [];
+          for (let i = 1; i < sprites.length; i++) {
+            gaps.push(sprites[i].startX - sprites[i-1].endX - 1);
+          }
+          spacingX = Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length);
+        }
+
+        let spacingY = 0;
+        if (allSprites.length > 1) {
+          spacingY = allSprites[1].row.startY - firstRow.row.endY - 1;
+          if (spacingY < 0) spacingY = 0;
+        }
+
+        document.getElementById('frameWidth').value = frameWidth;
+        document.getElementById('frameHeight').value = frameHeight;
+        document.getElementById('marginX').value = marginX;
+        document.getElementById('marginY').value = marginY;
+        document.getElementById('spacingX').value = Math.max(0, spacingX);
+        document.getElementById('spacingY').value = Math.max(0, spacingY);
+        document.getElementById('framesPerRow').value = sprites.length;
+        document.getElementById('totalRows').value = rows.length;
+
+        info += `\n=== VALORES RECOMENDADOS ===\n`;
+        info += `frameWidth: ${frameWidth}\n`;
+        info += `frameHeight: ${frameHeight}\n`;
+        info += `marginX: ${marginX}\n`;
+        info += `marginY: ${marginY}\n`;
+        info += `spacingX: ${spacingX}\n`;
+        info += `spacingY: ${spacingY}\n`;
+        info += `framesPerRow: ${sprites.length}\n`;
+        info += `totalRows: ${rows.length}\n`;
+      }
+
+      document.getElementById('output').textContent = info;
+      updatePreview();
+    }
+
+    function updatePreview() {
+      if (!img.complete || !img.naturalWidth) return;
+
+      const frameWidth = parseInt(document.getElementById('frameWidth').value);
+      const frameHeight = parseInt(document.getElementById('frameHeight').value);
+      const marginX = parseInt(document.getElementById('marginX').value);
+      const marginY = parseInt(document.getElementById('marginY').value);
+      const spacingX = parseInt(document.getElementById('spacingX').value);
+      const spacingY = parseInt(document.getElementById('spacingY').value);
+      const framesPerRow = parseInt(document.getElementById('framesPerRow').value);
+      const totalRows = parseInt(document.getElementById('totalRows').value);
+      const startIndex = parseInt(document.getElementById('startIndex').value);
+
+      // Get row directions
+      const rowDirs = [
+        document.getElementById('row0').value,
+        document.getElementById('row1').value,
+        document.getElementById('row2').value,
+        document.getElementById('row3').value
+      ];
+
+      // Draw main canvas with grid
+      const mainCanvas = document.getElementById('mainCanvas');
+      const scale = Math.min(1, 800 / img.width, 800 / img.height);
+      mainCanvas.width = img.width * scale;
+      mainCanvas.height = img.height * scale;
+
+      const ctx = mainCanvas.getContext('2d');
+      ctx.clearRect(0, 0, mainCanvas.width, mainCanvas.height);
+      ctx.drawImage(img, 0, 0, mainCanvas.width, mainCanvas.height);
+
+      // Draw grid
+      ctx.strokeStyle = '#ffd700';
+      ctx.lineWidth = 1;
+
+      const frames = {};
+
+      for (let row = 0; row < totalRows; row++) {
+        const dir = rowDirs[row] || 'south';
+
+        for (let col = 0; col < framesPerRow; col++) {
+          const x = marginX + col * (frameWidth + spacingX);
+          const y = marginY + row * (frameHeight + spacingY);
+
+          if (x + frameWidth <= img.width && y + frameHeight <= img.height) {
+            // Draw rectangle on scaled canvas
+            ctx.strokeRect(x * scale, y * scale, frameWidth * scale, frameHeight * scale);
+
+            // Frame name
+            const frameIndex = startIndex + col;
+            const frameName = `${dir}_${frameIndex}`;
+
+            frames[frameName] = {
+              frame: { x, y, w: frameWidth, h: frameHeight }
+            };
+
+            // Label
+            ctx.fillStyle = '#ffd700';
+            ctx.font = '10px monospace';
+            ctx.fillText(`${dir[0]}${frameIndex}`, x * scale + 2, y * scale + 10);
+          }
+        }
+      }
+
+      // Extract frames preview
+      const framesDiv = document.getElementById('frames');
+      framesDiv.innerHTML = '';
+
+      const maxPreview = Math.min(24, totalRows * framesPerRow);
+      for (let i = 0; i < maxPreview; i++) {
+        const row = Math.floor(i / framesPerRow);
+        const col = i % framesPerRow;
+        const x = marginX + col * (frameWidth + spacingX);
+        const y = marginY + row * (frameHeight + spacingY);
+
+        if (x + frameWidth > img.width || y + frameHeight > img.height) continue;
+
+        const frameCanvas = document.createElement('canvas');
+        frameCanvas.width = Math.min(frameWidth, 80);
+        frameCanvas.height = Math.min(frameHeight, 80);
+
+        const frameCtx = frameCanvas.getContext('2d');
+        const displayScale = Math.min(80 / frameWidth, 80 / frameHeight, 1);
+        frameCtx.drawImage(img, x, y, frameWidth, frameHeight,
+          0, 0, frameWidth * displayScale, frameHeight * displayScale);
+
+        const dir = rowDirs[row] || 'south';
+        const frameName = `${dir}_${startIndex + col}`;
+
+        const box = document.createElement('div');
+        box.className = 'frame-box';
+        box.appendChild(frameCanvas);
+        const label = document.createElement('span');
+        label.textContent = frameName;
+        box.appendChild(label);
+
+        framesDiv.appendChild(box);
+      }
+
+      // Generate JSON
+      const atlasJson = {
+        frames: frames,
+        meta: {
+          image: currentFileName,
+          size: { w: img.width, h: img.height },
+          scale: 1
+        }
+      };
+
+      document.getElementById('jsonOutput').textContent = JSON.stringify(atlasJson, null, 2);
+    }
+
+    function copyJson() {
+      const json = document.getElementById('jsonOutput').textContent;
+      navigator.clipboard.writeText(json).then(() => {
+        const btn = document.querySelector('.copy-btn');
+        btn.textContent = '¡Copiado!';
+        btn.classList.add('primary');
+        setTimeout(() => {
+          btn.textContent = 'Copiar JSON';
+          btn.classList.remove('primary');
+        }, 2000);
+      });
+    }
+
+    // Auto-load first sprite on page load
+    window.onload = loadSelectedSprite;
+
+    // Auto-update on input change
+    document.querySelectorAll('input, select').forEach(el => {
+      el.addEventListener('change', updatePreview);
+    });
+  </script>
+</body>
+</html>
