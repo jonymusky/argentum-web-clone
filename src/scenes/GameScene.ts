@@ -3109,6 +3109,16 @@ export class GameScene extends Phaser.Scene {
    * Handle criminal status change
    */
   private handleCriminalStatusChange(data: CriminalStatusData): void {
+    const myId = socketManager.getPlayerId();
+
+    // Check if it's us becoming criminal
+    if (data.playerId === myId) {
+      // Update our own name color
+      this.playerNameText.setColor(data.isCriminal ? '#ff4444' : '#00ffff');
+      return;
+    }
+
+    // Update remote player
     const remotePlayer = this.remotePlayers.get(data.playerId);
     if (remotePlayer) {
       remotePlayer.isCriminal = data.isCriminal;
