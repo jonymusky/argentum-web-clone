@@ -913,7 +913,8 @@ export class GameServer {
   // ==================== SERVER ====================
 
   start(): void {
-    this.httpServer.listen(this.PORT, () => {
+    // Escuchar en 0.0.0.0 para que Railway/Docker pueda acceder
+    this.httpServer.listen(this.PORT, '0.0.0.0', () => {
       serverLogger.info('╔════════════════════════════════════════════╗');
       serverLogger.info('║     ARGENTUM ONLINE - SERVIDOR WEBSOCKET   ║');
       serverLogger.info('╠════════════════════════════════════════════╣');
