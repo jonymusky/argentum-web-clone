@@ -110,6 +110,12 @@ export class AudioManager {
   private ambientIntervals: number[] = [];
   private ambientOscillators: OscillatorNode[] = [];
 
+  // Sistema de meditación
+  private meditationContext: AudioContext | null = null;
+  private meditationGain: GainNode | null = null;
+  private meditationOscillators: OscillatorNode[] = [];
+  private isMeditating: boolean = false;
+
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
     this.loadConfig();
@@ -993,14 +999,170 @@ export class AudioManager {
     this.ambientOscillators.push(noiseSource as any);
   }
 
+  // ============ SISTEMA DE MEDITACIÓN ============
+
+  // Iniciar sonido de meditación
+  public startMeditationSound(): void {
+    if (this.isMeditating || this.config.muted) return;
+
+    this.isMeditating = true;
+
+    // Crear contexto de audio si no existe
+    if (!this.meditationContext) {
+      this.meditationContext = new (window.AudioContext || (window as any).webkitAudioContext)();
+      this.meditationGain = this.meditationContext.createGain();
+      this.meditationGain.connect(this.meditationContext.destination);
+    }
+
+    // Fade in del volumen
+    this.meditationGain!.gain.setValueAtTime(0, this.meditationContext.currentTime);
+    this.meditationGain!.gain.linearRampToValueAtTime(
+      this.config.sfxVolume * 0.2,
+      this.meditationContext.currentTime + 1
+    );
+
+    this.createMeditationSound();
+    audioLogger.debug('Meditation sound started');
+  }
+
+  // Detener sonido de meditación
+  public stopMeditationSound(): void {
+    if (!this.isMeditating) return;
+
+    this.isMeditating = false;
+
+    // Fade out antes de detener
+    if (this.meditationGain && this.meditationContext) {
+      const now = this.meditationContext.currentTime;
+      this.meditationGain.gain.setValueAtTime(this.meditationGain.gain.value, now);
+      this.meditationGain.gain.linearRampToValueAtTime(0, now + 0.5);
+
+      // Detener osciladores después del fade
+      setTimeout(() => {
+        this.meditationOscillators.forEach(osc => {
+          try { osc.stop(); } catch {}
+        });
+        this.meditationOscillators = [];
+      }, 600);
+    }
+
+    audioLogger.debug('Meditation sound stopped');
+  }
+
+  // Crear sonido de meditación: tonos graves armónicos que inducen calma
+  private createMeditationSound(): void {
+    if (!this.meditationContext || !this.meditationGain) return;
+    const ctx = this.meditationContext;
+    const gain = this.meditationGain;
+
+    // Frecuencias base para meditación (basadas en ondas theta/alpha)
+    // Om frequency ~136.1 Hz y sus armónicos
+    const baseFreq = 136.1;
+
+    // Tono base grave (Om)
+    const omOsc = ctx.createOscillator();
+    omOsc.type = 'sine';
+    omOsc.frequency.value = baseFreq;
+
+    const omGain = ctx.createGain();
+    omGain.gain.value = 0.4;
+    omOsc.connect(omGain);
+    omGain.connect(gain);
+    omOsc.start();
+    this.meditationOscillators.push(omOsc);
+
+    // Segundo armónico (quinta perfecta)
+    const harmonic1 = ctx.createOscillator();
+    harmonic1.type = 'sine';
+    harmonic1.frequency.value = baseFreq * 1.5; // Quinta perfecta
+    const h1Gain = ctx.createGain();
+    h1Gain.gain.value = 0.2;
+    harmonic1.connect(h1Gain);
+    h1Gain.connect(gain);
+    harmonic1.start();
+    this.meditationOscillators.push(harmonic1);
+
+    // Tercer armónico muy suave
+    const harmonic2 = ctx.createOscillator();
+    harmonic2.type = 'sine';
+    harmonic2.frequency.value = baseFreq * 2; // Octava
+    const h2Gain = ctx.createGain();
+    h2Gain.gain.value = 0.1;
+    harmonic2.connect(h2Gain);
+    h2Gain.connect(gain);
+    harmonic2.start();
+    this.meditationOscillators.push(harmonic2);
+
+    // LFO para modulación suave (respiración)
+    const lfo = ctx.createOscillator();
+    lfo.type = 'sine';
+    lfo.frequency.value = 0.1; // Muy lento, como respiración
+
+    const lfoGain = ctx.createGain();
+    lfoGain.gain.value = 10; // Modula ±10Hz
+
+    lfo.connect(lfoGain);
+    lfoGain.connect(omOsc.frequency);
+    lfo.start();
+    this.meditationOscillators.push(lfo);
+
+    // Binaural beat sutil (diferencia de 4Hz = ondas theta)
+    const binauralOsc = ctx.createOscillator();
+    binauralOsc.type = 'sine';
+    binauralOsc.frequency.value = baseFreq + 4; // 4Hz diferencia
+    const binGain = ctx.createGain();
+    binGain.gain.value = 0.15;
+    binauralOsc.connect(binGain);
+    binGain.connect(gain);
+    binauralOsc.start();
+    this.meditationOscillators.push(binauralOsc);
+
+    // Shimmer/brillo ocasional (como campanas tibetanas distantes)
+    const shimmerInterval = window.setInterval(() => {
+      if (!this.isMeditating || this.config.muted) {
+        clearInterval(shimmerInterval);
+        return;
+      }
+
+      const now = ctx.currentTime;
+      const shimmerGain = ctx.createGain();
+      shimmerGain.connect(gain);
+      shimmerGain.gain.setValueAtTime(0, now);
+      shimmerGain.gain.linearRampToValueAtTime(0.15, now + 0.5);
+      shimmerGain.gain.linearRampToValueAtTime(0, now + 3);
+
+      // Campana tibetana (frecuencias altas armónicas)
+      const bellFreqs = [528, 639, 741]; // Frecuencias solfeggio
+      bellFreqs.forEach((freq, i) => {
+        const bellOsc = ctx.createOscillator();
+        bellOsc.type = 'sine';
+        bellOsc.frequency.value = freq;
+
+        const bellOscGain = ctx.createGain();
+        bellOscGain.gain.setValueAtTime(0.3 / (i + 1), now);
+        bellOscGain.gain.exponentialRampToValueAtTime(0.001, now + 3);
+
+        bellOsc.connect(bellOscGain);
+        bellOscGain.connect(shimmerGain);
+        bellOsc.start(now);
+        bellOsc.stop(now + 3);
+      });
+    }, 8000 + Math.random() * 4000);
+  }
+
   // Destruir el manager
   public destroy(): void {
     this.stopMusic(false);
     this.stopAmbientSound();
+    this.stopMeditationSound();
     this.loadedTracks.clear();
     if (this.ambientContext) {
       this.ambientContext.close();
       this.ambientContext = null;
+    }
+    if (this.meditationContext) {
+      this.meditationContext.close();
+      this.meditationContext = null;
     }
   }
 }

@@ -26,7 +26,8 @@ import {
   PvPAttackData,
   PvPAttackedData,
   CriminalStatusData,
-  PvPDeathData
+  PvPDeathData,
+  PlayerMeditatingData
 } from './types';
 import { authStorage } from './AuthStorage';
 
@@ -52,6 +53,8 @@ interface SocketCallbacks {
   onPvPAttacked?: (data: PvPAttackedData) => void;
   onPvPCriminalStatus?: (data: CriminalStatusData) => void;
   onPvPDeath?: (data: PvPDeathData) => void;
+  // Meditation
+  onPlayerMeditating?: (data: PlayerMeditatingData) => void;
 }
 
 class SocketManager {
@@ -179,6 +182,11 @@ class SocketManager {
 
     this.socket.on('pvp:death', (data: PvPDeathData) => {
       this.callbacks.onPvPDeath?.(data);
+    });
+
+    // Meditation event
+    this.socket.on('player:meditating', (data: PlayerMeditatingData) => {
+      this.callbacks.onPlayerMeditating?.(data);
     });
   }
 
@@ -541,6 +549,10 @@ class SocketManager {
 
   onPvPDeath(callback: SocketCallbacks['onPvPDeath']): void {
     this.callbacks.onPvPDeath = callback;
+  }
+
+  onPlayerMeditating(callback: SocketCallbacks['onPlayerMeditating']): void {
+    this.callbacks.onPlayerMeditating = callback;
   }
 }
 

@@ -384,6 +384,18 @@ export class GameScene extends Phaser.Scene {
       this.handlePvPDeath(data);
     });
 
+    // Manejar meditación (audio)
+    socketManager.onPlayerMeditating((data) => {
+      // Solo procesar si es nuestro jugador
+      if (data.playerId === socketManager.getPlayerId()) {
+        if (data.isMeditating) {
+          this.audioManager?.startMeditationSound();
+        } else {
+          this.audioManager?.stopMeditationSound();
+        }
+      }
+    });
+
     // Manejar desconexión
     socketManager.onDisconnected(() => {
       this.events.emit('chat:message', {
@@ -1997,20 +2009,29 @@ export class GameScene extends Phaser.Scene {
   }
 
   private updateRemotePlayers(): void {
-    const lerpFactor = 0.15;
+    // Lerp factor más alto para movimiento más suave y responsivo
+    // 0.25 = alcanza el 95% de la distancia en ~12 frames (~200ms a 60fps)
+    const lerpFactor = 0.25;
+    const snapThreshold = 2; // Snap cuando está muy cerca para evitar temblor
+
     this.remotePlayers.forEach(rp => {
       const dx = rp.targetX - rp.sprite.x;
       const dy = rp.targetY - rp.sprite.y;
-      if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
+      const distSq = dx * dx + dy * dy;
+
+      if (distSq > snapThreshold * snapThreshold) {
+        // Interpolación suave
         rp.sprite.x += dx * lerpFactor;
         rp.sprite.y += dy * lerpFactor;
-      } else {
+      } else if (distSq > 0.01) {
+        // Snap final para evitar temblor infinito
         rp.sprite.x = rp.targetX;
         rp.sprite.y = rp.targetY;
       }
+
+      // Actualizar nombre y HP bar
       rp.nameText.x = rp.sprite.x;
       rp.nameText.y = rp.sprite.y - 40;
-      // Actualizar posición de la barra de HP
       if (rp.hpBar) {
         this.updateRemotePlayerHpBar(rp.hpBar, rp.sprite.x, rp.sprite.y, rp.hp, rp.maxHp);
       }

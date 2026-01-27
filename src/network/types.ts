@@ -176,6 +176,8 @@ export interface ServerToClientEvents {
   'pvp:death': (data: PvPDeathData) => void;
   // Stats update (regeneration, hunger, thirst)
   'player:statsUpdated': (data: PlayerStatsUpdateData) => void;
+  // Meditation
+  'player:meditating': (data: PlayerMeditatingData) => void;
 }
 
 // ==================== DATA TYPES ====================
@@ -293,4 +295,9 @@ export interface PlayerMovedData {
   y: number;
   direction: Direction;
   mapId: number;
+}
+
+export interface PlayerMeditatingData {
+  playerId: string;
+  isMeditating: boolean;
 }
