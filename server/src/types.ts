@@ -130,6 +130,8 @@ export interface ServerToClientEvents {
   'pvp:dodged': (data: PvPDodgedData) => void;
   // Stats update (regeneration, hunger, thirst)
   'player:statsUpdated': (data: PlayerStatsUpdateData) => void;
+  // Meditation
+  'player:meditating': (data: PlayerMeditatingData) => void;
 }
 
 export interface ItemPickupData {
@@ -296,4 +298,9 @@ export interface PlayerStatsUpdateData {
   maxMana: number;
   hunger: number;
   thirst: number;
+}
+
+export interface PlayerMeditatingData {
+  playerId: string;
+  isMeditating: boolean;
 }

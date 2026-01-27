@@ -61,6 +61,8 @@ export class GameServer {
   private lastMoveTime: Map<string, number> = new Map(); // Para validar velocidad de movimiento
   private lastAttackTime: Map<string, number> = new Map(); // Para cooldown de ataques
   private lastCombatTime: Map<string, number> = new Map(); // Para saber si está en combate
+  private meditatingPlayers: Map<string, number> = new Map(); // Jugadores meditando (socketId -> timestamp inicio)
+  private readonly MEDITATION_MANA_MULTIPLIER = 3; // Multiplicador de regeneración de maná al meditar
 
   // Game loop timers
   private regenTimer: NodeJS.Timeout | null = null;
@@ -233,6 +235,7 @@ export class GameServer {
         // Limpiar datos de tracking
         this.lastMoveTime.delete(socket.id);
         this.lastAttackTime.delete(socket.id);
+        this.meditatingPlayers.delete(socket.id);
         rateLimiter.removeClient(socket.id);
         this.handleDisconnect(socket);
       });
@@ -587,6 +590,11 @@ export class GameServer {
     // Actualizar posición (validada o corregida)
     player.updatePosition(validated.x, validated.y, data.direction, data.mapId);
 
+    // Detener meditación si se mueve
+    if (this.meditatingPlayers.has(socket.id)) {
+      this.stopMeditation(socket.id, player, 'move');
+    }
+
     // Broadcast a otros jugadores (con posición validada)
     socket.broadcast.emit('player:moved', {
       id: socket.id,
@@ -611,6 +619,12 @@ export class GameServer {
     const validation = validateChatMessage(text);
     if (!validation.valid) return;
 
+    // Procesar comandos (empiezan con /)
+    if (validation.sanitized.startsWith('/')) {
+      this.handleChatCommand(socket, player, validation.sanitized);
+      return;
+    }
+
     const message: ChatMessageData = {
       playerId: socket.id,
       playerName: sanitizeText(player.name), // Sanitizar nombre también
@@ -626,6 +640,140 @@ export class GameServer {
 
     // Log sin datos sensibles
     chatLogger.debug(`[Chat] Mensaje de jugador ${socket.id.slice(0, 8)}...`);
+  }
+
+  private handleChatCommand(socket: TypedSocket, player: Player, command: string): void {
+    const cmd = command.toLowerCase().trim();
+
+    if (cmd === '/meditar') {
+      this.handleMeditateCommand(socket, player);
+    } else if (cmd === '/online') {
+      this.handleOnlineCommand(socket);
+    } else if (cmd === '/help' || cmd === '/ayuda') {
+      this.handleHelpCommand(socket);
+    } else {
+      // Comando desconocido
+      socket.emit('chat:message', {
+        playerId: 'system',
+        playerName: 'Sistema',
+        text: `Comando desconocido. Escribe /ayuda para ver los comandos disponibles.`,
+        timestamp: Date.now(),
+        type: 'system'
+      });
+    }
+  }
+
+  private handleOnlineCommand(socket: TypedSocket): void {
+    const playerCount = this.players.size;
+    const playerNames = Array.from(this.players.values()).map(p => p.name);
+
+    socket.emit('chat:message', {
+      playerId: 'system',
+      playerName: 'Sistema',
+      text: `Jugadores online (${playerCount}): ${playerNames.join(', ')}`,
+      timestamp: Date.now(),
+      type: 'system'
+    });
+  }
+
+  private handleHelpCommand(socket: TypedSocket): void {
+    const commands = [
+      '/meditar - Meditar para recuperar maná más rápido',
+      '/online - Ver jugadores conectados',
+      '/ayuda - Mostrar esta ayuda'
+    ];
+
+    socket.emit('chat:message', {
+      playerId: 'system',
+      playerName: 'Sistema',
+      text: `Comandos disponibles:\n${commands.join('\n')}`,
+      timestamp: Date.now(),
+      type: 'system'
+    });
+  }
+
+  private handleMeditateCommand(socket: TypedSocket, player: Player): void {
+    // Verificar si ya está meditando
+    if (this.meditatingPlayers.has(socket.id)) {
+      // Dejar de meditar
+      this.stopMeditation(socket.id, player, 'manual');
+      return;
+    }
+
+    // Verificar que no esté en combate reciente
+    const lastCombat = this.lastCombatTime.get(socket.id) || 0;
+    if (Date.now() - lastCombat < GAME_CONSTANTS.COMBAT_REGEN_DELAY) {
+      socket.emit('chat:message', {
+        playerId: 'system',
+        playerName: 'Sistema',
+        text: 'No puedes meditar en combate.',
+        timestamp: Date.now(),
+        type: 'system'
+      });
+      return;
+    }
+
+    // Verificar que tenga maná que recuperar
+    if (player.mana >= player.maxMana) {
+      socket.emit('chat:message', {
+        playerId: 'system',
+        playerName: 'Sistema',
+        text: 'Tu maná ya está al máximo.',
+        timestamp: Date.now(),
+        type: 'system'
+      });
+      return;
+    }
+
+    // Comenzar meditación
+    this.meditatingPlayers.set(socket.id, Date.now());
+    gameLogger.debug(`${player.name} comenzó a meditar`);
+
+    // Notificar al jugador
+    socket.emit('chat:message', {
+      playerId: 'system',
+      playerName: 'Sistema',
+      text: 'Comienzas a meditar... (regeneración de maná x3)',
+      timestamp: Date.now(),
+      type: 'system'
+    });
+
+    // Notificar a otros jugadores (para mostrar efecto visual)
+    this.io.emit('player:meditating', {
+      playerId: socket.id,
+      isMeditating: true
+    });
+  }
+
+  private stopMeditation(socketId: string, player: Player, reason: string): void {
+    if (!this.meditatingPlayers.has(socketId)) return;
+
+    this.meditatingPlayers.delete(socketId);
+    gameLogger.debug(`${player.name} dejó de meditar (${reason})`);
+
+    const socket = this.io.sockets.sockets.get(socketId);
+    if (socket) {
+      const messages: Record<string, string> = {
+        'manual': 'Dejas de meditar.',
+        'move': 'Tu movimiento interrumpe la meditación.',
+        'combat': 'El combate interrumpe tu meditación.',
+        'full': '¡Tu maná está completo!'
+      };
+
+      socket.emit('chat:message', {
+        playerId: 'system',
+        playerName: 'Sistema',
+        text: messages[reason] || 'Dejaste de meditar.',
+        timestamp: Date.now(),
+        type: 'system'
+      });
+    }
+
+    // Notificar a otros jugadores
+    this.io.emit('player:meditating', {
+      playerId: socketId,
+      isMeditating: false
+    });
   }
 
   private handleItemPickup(socket: TypedSocket, data: ItemPickupData): void {
@@ -791,6 +939,14 @@ export class GameServer {
     // Marcar tiempo de combate para ambos (afecta regeneración)
     this.lastCombatTime.set(socket.id, now);
     this.lastCombatTime.set(data.targetId, now);
+
+    // Detener meditación si alguno estaba meditando
+    if (this.meditatingPlayers.has(socket.id)) {
+      this.stopMeditation(socket.id, attacker, 'combat');
+    }
+    if (this.meditatingPlayers.has(data.targetId)) {
+      this.stopMeditation(data.targetId, target, 'combat');
+    }
 
     // If attacker hit an innocent player, attacker becomes criminal
     if (!target.isCriminal && !attacker.isCriminal) {
@@ -1123,9 +1279,20 @@ export class GameServer {
 
       // Regenerar Mana si no está al máximo
       if (player.mana < player.maxMana) {
-        const manaRegen = calculateManaRegen(player);
+        let manaRegen = calculateManaRegen(player);
+
+        // Bonus de meditación
+        if (this.meditatingPlayers.has(socketId)) {
+          manaRegen *= this.MEDITATION_MANA_MULTIPLIER;
+        }
+
         player.mana = Math.min(player.maxMana, player.mana + manaRegen);
         manaChanged = true;
+
+        // Si el maná está lleno y estaba meditando, detener meditación
+        if (player.mana >= player.maxMana && this.meditatingPlayers.has(socketId)) {
+          this.stopMeditation(socketId, player, 'full');
+        }
       }
 
       // Notificar al cliente si hubo cambios
