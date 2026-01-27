@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      '@supabase/supabase-js':
+        specifier: ^2.91.1
+        version: 2.91.1
       '@vercel/analytics':
         specifier: ^1.6.1
         version: 1.6.1

@@ -26,6 +26,7 @@
     "prepare": "husky"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.91.1",
     "@vercel/analytics": "^1.6.1",
     "phaser": "^3.90.0",
     "socket.io-client": "^4.7.2"
