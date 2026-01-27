@@ -55,6 +55,10 @@ interface SocketCallbacks {
   onPvPDeath?: (data: PvPDeathData) => void;
   // Meditation
   onPlayerMeditating?: (data: PlayerMeditatingData) => void;
+  // Reconnection
+  onReconnecting?: (attempt: number, maxAttempts: number) => void;
+  onReconnected?: () => void;
+  onReconnectFailed?: () => void;
 }
 
 class SocketManager {
@@ -72,6 +76,14 @@ class SocketManager {
   private lastMoveTime = 0;
   private readonly MOVE_THROTTLE = 50; // ms
 
+  // Reconnection settings
+  private serverUrl: string = '';
+  private isReconnecting = false;
+  private reconnectAttempt = 0;
+  private readonly MAX_RECONNECT_ATTEMPTS = 5;
+  private readonly RECONNECT_DELAY = 3000; // 3 seconds between attempts
+  private reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
+
   connect(serverUrl: string = import.meta.env.VITE_SERVER_URL || 'http://localhost:5722'): Promise<void> {
     return new Promise((resolve, reject) => {
       if (this.socket?.connected) {
@@ -79,15 +91,28 @@ class SocketManager {
         return;
       }
 
+      this.serverUrl = serverUrl;
+
       this.socket = io(serverUrl, {
         transports: ['websocket'],
-        autoConnect: true
+        autoConnect: true,
+        reconnection: false // We handle reconnection ourselves
       }) as TypedSocket;
 
       this.socket.on('connect', () => {
         networkLogger.info('Conectado al servidor');
         this.connected = true;
-        this.callbacks.onConnected?.();
+
+        // If this was a reconnection, notify
+        if (this.isReconnecting) {
+          this.isReconnecting = false;
+          this.reconnectAttempt = 0;
+          networkLogger.info('Reconexión exitosa');
+          this.callbacks.onReconnected?.();
+        } else {
+          this.callbacks.onConnected?.();
+        }
+
         resolve();
       });
 
@@ -96,11 +121,16 @@ class SocketManager {
         this.connected = false;
         this.playerId = null;
         this.callbacks.onDisconnected?.();
+
+        // Start auto-reconnection
+        this.startReconnection();
       });
 
       this.socket.on('connect_error', (error) => {
         networkLogger.error('Error de conexión:', error);
-        reject(error);
+        if (!this.isReconnecting) {
+          reject(error);
+        }
       });
 
       // Registrar handlers de eventos
@@ -108,11 +138,89 @@ class SocketManager {
 
       // Timeout de conexión
       setTimeout(() => {
-        if (!this.connected) {
+        if (!this.connected && !this.isReconnecting) {
           reject(new Error('Timeout de conexión'));
         }
       }, 5000);
     });
+  }
+
+  private startReconnection(): void {
+    if (this.isReconnecting) return;
+
+    this.isReconnecting = true;
+    this.reconnectAttempt = 0;
+    this.attemptReconnect();
+  }
+
+  private attemptReconnect(): void {
+    if (!this.isReconnecting) return;
+
+    this.reconnectAttempt++;
+
+    if (this.reconnectAttempt > this.MAX_RECONNECT_ATTEMPTS) {
+      networkLogger.error('Reconexión fallida después de ' + this.MAX_RECONNECT_ATTEMPTS + ' intentos');
+      this.isReconnecting = false;
+      this.callbacks.onReconnectFailed?.();
+      return;
+    }
+
+    networkLogger.info(`Intentando reconectar (${this.reconnectAttempt}/${this.MAX_RECONNECT_ATTEMPTS})...`);
+    this.callbacks.onReconnecting?.(this.reconnectAttempt, this.MAX_RECONNECT_ATTEMPTS);
+
+    // Clean up old socket
+    if (this.socket) {
+      this.socket.removeAllListeners();
+      this.socket.disconnect();
+      this.socket = null;
+    }
+
+    // Try to reconnect
+    this.socket = io(this.serverUrl, {
+      transports: ['websocket'],
+      autoConnect: true,
+      reconnection: false
+    }) as TypedSocket;
+
+    this.socket.on('connect', () => {
+      this.connected = true;
+      this.isReconnecting = false;
+      this.reconnectAttempt = 0;
+      networkLogger.info('Reconexión exitosa');
+      this.callbacks.onReconnected?.();
+      this.setupEventHandlers();
+    });
+
+    this.socket.on('disconnect', () => {
+      this.connected = false;
+      this.playerId = null;
+      this.callbacks.onDisconnected?.();
+      this.startReconnection();
+    });
+
+    this.socket.on('connect_error', () => {
+      // Schedule next attempt
+      this.reconnectTimeout = setTimeout(() => {
+        this.attemptReconnect();
+      }, this.RECONNECT_DELAY);
+    });
+
+    // Timeout for this attempt
+    setTimeout(() => {
+      if (!this.connected && this.isReconnecting) {
+        this.reconnectTimeout = setTimeout(() => {
+          this.attemptReconnect();
+        }, this.RECONNECT_DELAY);
+      }
+    }, 5000);
+  }
+
+  stopReconnection(): void {
+    this.isReconnecting = false;
+    if (this.reconnectTimeout) {
+      clearTimeout(this.reconnectTimeout);
+      this.reconnectTimeout = null;
+    }
   }
 
   private setupEventHandlers(): void {
@@ -553,6 +661,18 @@ class SocketManager {
 
   onPlayerMeditating(callback: SocketCallbacks['onPlayerMeditating']): void {
     this.callbacks.onPlayerMeditating = callback;
+  }
+
+  onReconnecting(callback: SocketCallbacks['onReconnecting']): void {
+    this.callbacks.onReconnecting = callback;
+  }
+
+  onReconnected(callback: SocketCallbacks['onReconnected']): void {
+    this.callbacks.onReconnected = callback;
+  }
+
+  onReconnectFailed(callback: SocketCallbacks['onReconnectFailed']): void {
+    this.callbacks.onReconnectFailed = callback;
   }
 }
 

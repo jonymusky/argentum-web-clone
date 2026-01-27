@@ -158,6 +158,9 @@ export class GameScene extends Phaser.Scene {
   // Sistema de audio
   private audioManager: AudioManager | null = null;
 
+  // Reconnection overlay
+  private reconnectOverlay: Phaser.GameObjects.Container | null = null;
+
   constructor() {
     super({ key: 'GameScene' });
   }
@@ -402,7 +405,99 @@ export class GameScene extends Phaser.Scene {
         text: 'Desconectado del servidor',
         color: '#ff4444'
       });
+      this.showReconnectOverlay('Desconectado del servidor...');
     });
+
+    // Manejar reconexión en progreso
+    socketManager.onReconnecting((attempt, maxAttempts) => {
+      this.updateReconnectOverlay(`Reconectando... (${attempt}/${maxAttempts})`);
+    });
+
+    // Manejar reconexión exitosa
+    socketManager.onReconnected(() => {
+      this.hideReconnectOverlay();
+      this.events.emit('chat:message', {
+        text: 'Reconectado al servidor',
+        color: '#00ff00'
+      });
+    });
+
+    // Manejar fallo de reconexión
+    socketManager.onReconnectFailed(() => {
+      this.updateReconnectOverlay('No se pudo reconectar.\nRecarga la página para reintentar.', true);
+    });
+  }
+
+  private showReconnectOverlay(message: string): void {
+    if (this.reconnectOverlay) {
+      this.reconnectOverlay.destroy();
+    }
+
+    const { width, height } = this.cameras.main;
+    this.reconnectOverlay = this.add.container(0, 0);
+    this.reconnectOverlay.setScrollFactor(0);
+    this.reconnectOverlay.setDepth(1000);
+
+    // Semi-transparent background
+    const bg = this.add.rectangle(width / 2, height / 2, width, height, 0x000000, 0.7);
+    this.reconnectOverlay.add(bg);
+
+    // Box background
+    const box = this.add.rectangle(width / 2, height / 2, 400, 150, 0x1a1a2e, 1);
+    box.setStrokeStyle(2, 0xffd700);
+    this.reconnectOverlay.add(box);
+
+    // Message text
+    const text = this.add.text(width / 2, height / 2 - 20, message, {
+      fontSize: '18px',
+      color: '#ffffff',
+      align: 'center'
+    }).setOrigin(0.5);
+    text.setName('reconnect-text');
+    this.reconnectOverlay.add(text);
+
+    // Spinner animation (simple dots)
+    const spinner = this.add.text(width / 2, height / 2 + 30, '...', {
+      fontSize: '24px',
+      color: '#ffd700'
+    }).setOrigin(0.5);
+    spinner.setName('reconnect-spinner');
+    this.reconnectOverlay.add(spinner);
+
+    // Animate spinner
+    this.tweens.add({
+      targets: spinner,
+      alpha: { from: 1, to: 0.3 },
+      duration: 500,
+      yoyo: true,
+      repeat: -1
+    });
+  }
+
+  private updateReconnectOverlay(message: string, isFinal: boolean = false): void {
+    if (!this.reconnectOverlay) {
+      this.showReconnectOverlay(message);
+      return;
+    }
+
+    const text = this.reconnectOverlay.getByName('reconnect-text') as Phaser.GameObjects.Text;
+    if (text) {
+      text.setText(message);
+    }
+
+    if (isFinal) {
+      const spinner = this.reconnectOverlay.getByName('reconnect-spinner') as Phaser.GameObjects.Text;
+      if (spinner) {
+        spinner.setVisible(false);
+      }
+    }
+  }
+
+  private hideReconnectOverlay(): void {
+    if (this.reconnectOverlay) {
+      this.reconnectOverlay.destroy();
+      this.reconnectOverlay = null;
+    }
   }
 
   private spawnRemotePlayer(playerData: PlayerData): void {
