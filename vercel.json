@@ -1,5 +1,13 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "pnpm install --shamefully-hoist",
+  "buildCommand": "pnpm build",
+  "framework": "vite",
+  "functions": {
+    "api/**/*.ts": {
+      "includeFiles": "../node_modules/@supabase/**"
+    }
+  },
   "rewrites": [
     {
       "source": "/api/:path*",
