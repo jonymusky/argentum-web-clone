@@ -51,9 +51,12 @@ export class GameServer {
   private chatHistory: ChatMessageData[] = [];
   private readonly MAX_CHAT_HISTORY = 50;
   private readonly PORT: number;
-  private readonly SAVE_INTERVAL = 30000; // 30 segundos
+  private readonly SAVE_INTERVAL = 15000; // 15 segundos (reducido para menor pérdida de datos)
+  private readonly SAVE_RETRY_ATTEMPTS = 3;
+  private readonly SAVE_RETRY_DELAY = 1000; // 1 segundo entre reintentos
   private saveTimer: NodeJS.Timeout | null = null;
   private isSupabaseEnabled: boolean = false;
+  private pendingSaves: Map<string, { attempts: number; data: ReturnType<Player['toSaveData']> }> = new Map();
   private readonly MAX_CONNECTIONS = 500; // Límite de conexiones simultáneas
   private lastMoveTime: Map<string, number> = new Map(); // Para validar velocidad de movimiento
   private lastAttackTime: Map<string, number> = new Map(); // Para cooldown de ataques
@@ -563,6 +566,10 @@ export class GameServer {
     if (typeof data.x !== 'number' || typeof data.y !== 'number') return;
     if (!Number.isFinite(data.x) || !Number.isFinite(data.y)) return;
 
+    // Detectar cambio de mapa antes de actualizar
+    const previousMapId = player.mapId;
+    const isMapChange = data.mapId !== undefined && data.mapId !== previousMapId;
+
     // Calcular tiempo desde último movimiento
     const now = Date.now();
     const lastMove = this.lastMoveTime.get(socket.id) || now;
@@ -588,6 +595,12 @@ export class GameServer {
       direction: data.direction,
       mapId: data.mapId
     });
+
+    // IMPORTANTE: Guardar inmediatamente en cambio de mapa
+    if (isMapChange) {
+      gameLogger.debug(`${player.name} cambió de mapa ${previousMapId} -> ${data.mapId}`);
+      this.savePlayerImmediately(player, 'map_change');
+    }
   }
 
   private handleChatMessage(socket: TypedSocket, text: string): void {
@@ -693,17 +706,21 @@ export class GameServer {
     // El servidor es la autoridad para HP
     if (typeof data.hp !== 'number' || !Number.isFinite(data.hp)) return;
 
+    // Si el cliente intenta aumentar su HP, ignorar
+    // Esto puede pasar legítimamente cuando:
+    // - El servidor regeneró HP y el cliente está desincronizado
+    // - El jugador respawneó y el cliente envía su estado
+    // No es un hack, solo desincronización - usar debug en lugar de warn
+    if (data.hp > player.hp) {
+      gameLogger.debug(`[HP Sync] ${player.name}: cliente envió HP ${data.hp}, servidor tiene ${player.hp} (ignorado)`);
+      return;
+    }
+
     // Solo permitir que el HP baje, nunca que suba por request del cliente
     const newHp = Math.min(data.hp, player.hp);
 
     // No permitir HP negativo ni mayor que maxHp
     const validatedHp = Math.max(0, Math.min(newHp, player.maxHp));
-
-    // Si el cliente intentó aumentar su HP, ignorar silenciosamente
-    if (data.hp > player.hp) {
-      serverLogger.warn(`Intento de hack HP detectado: ${player.name} intentó aumentar HP de ${player.hp} a ${data.hp}`);
-      return;
-    }
 
     // Actualizar stats del jugador con valor validado
     player.updateStats(validatedHp);
@@ -842,6 +859,10 @@ export class GameServer {
     victim.x = 480; // Ullathorpe center
     victim.y = 480;
     victim.mapId = 1; // Respawn in Ullathorpe (safe zone)
+
+    // IMPORTANTE: Guardar inmediatamente en eventos críticos (muerte)
+    this.savePlayerImmediately(victim, 'death');
+    this.savePlayerImmediately(killer, 'kill');
   }
 
   private async handleDisconnect(socket: TypedSocket): Promise<void> {
@@ -853,9 +874,21 @@ export class GameServer {
 
     gameLogger.info(`${player.name} se desconectó`);
 
-    // Guardar personaje si es persistente
+    // IMPORTANTE: Guardar personaje con reintentos al desconectar
     if (player.isPersistent() && player.characterId) {
-      await characterService.saveCharacter(player.characterId, player.toSaveData());
+      gameLogger.info(`[Disconnect] Guardando ${player.name} antes de desconectar...`);
+      const success = await this.saveWithRetry(
+        player.characterId,
+        player.toSaveData(),
+        player.name
+      );
+      if (success) {
+        gameLogger.info(`[Disconnect] ${player.name} guardado correctamente`);
+      } else {
+        serverLogger.error(`[Disconnect] FALLO guardando ${player.name} - datos pueden haberse perdido`);
+      }
+    } else if (!player.isPersistent()) {
+      gameLogger.debug(`[Disconnect] ${player.name} es guest, no se guarda`);
     }
 
     // Mensaje de sistema
@@ -885,14 +918,74 @@ export class GameServer {
 
   // ==================== PERSISTENCE ====================
 
+  /**
+   * Guardar un jugador inmediatamente (para eventos críticos)
+   * Con lógica de reintentos en caso de fallo
+   */
+  private async savePlayerImmediately(player: Player, reason: string): Promise<void> {
+    if (!this.isSupabaseEnabled) {
+      gameLogger.debug(`[SaveImmediate] Saltado (Supabase deshabilitado): ${player.name} - ${reason}`);
+      return;
+    }
+
+    if (!player.isPersistent() || !player.characterId) {
+      gameLogger.debug(`[SaveImmediate] Saltado (guest): ${player.name} - ${reason}`);
+      return;
+    }
+
+    const saveData = player.toSaveData();
+    gameLogger.info(`[SaveImmediate] Guardando ${player.name} (razón: ${reason})`);
+
+    // Intentar guardar con reintentos
+    const success = await this.saveWithRetry(player.characterId, saveData, player.name);
+
+    if (success) {
+      player.markSaved();
+      gameLogger.debug(`[SaveImmediate] OK: ${player.name}`);
+    } else {
+      // Agregar a pendientes para reintentar en el próximo ciclo de auto-save
+      this.pendingSaves.set(player.characterId, { attempts: 0, data: saveData });
+      serverLogger.warn(`[SaveImmediate] Falló, agregado a pendientes: ${player.name}`);
+    }
+  }
+
+  /**
+   * Guardar con reintentos
+   */
+  private async saveWithRetry(
+    characterId: string,
+    data: ReturnType<Player['toSaveData']>,
+    playerName: string
+  ): Promise<boolean> {
+    for (let attempt = 1; attempt <= this.SAVE_RETRY_ATTEMPTS; attempt++) {
+      const success = await characterService.saveCharacter(characterId, data);
+
+      if (success) {
+        return true;
+      }
+
+      if (attempt < this.SAVE_RETRY_ATTEMPTS) {
+        serverLogger.warn(`[Save] Intento ${attempt}/${this.SAVE_RETRY_ATTEMPTS} falló para ${playerName}, reintentando...`);
+        await new Promise(resolve => setTimeout(resolve, this.SAVE_RETRY_DELAY));
+      }
+    }
+
+    serverLogger.error(`[Save] Todos los intentos fallaron para ${playerName}`);
+    return false;
+  }
+
   private startAutoSave(): void {
-    if (!this.isSupabaseEnabled) return;
+    if (!this.isSupabaseEnabled) {
+      serverLogger.warn('[AutoSave] DESHABILITADO - Supabase no configurado');
+      return;
+    }
 
     this.saveTimer = setInterval(async () => {
       await this.saveAllPlayers();
+      await this.retryPendingSaves();
     }, this.SAVE_INTERVAL);
 
-    serverLogger.info(`AutoSave iniciado (cada ${this.SAVE_INTERVAL / 1000}s)`);
+    serverLogger.info(`[AutoSave] Iniciado (cada ${this.SAVE_INTERVAL / 1000}s)`);
   }
 
   private async saveAllPlayers(): Promise<void> {
@@ -901,19 +994,67 @@ export class GameServer {
 
     if (persistentPlayers.length === 0) return;
 
-    serverLogger.debug(`AutoSave: guardando ${persistentPlayers.length} jugadores`);
+    serverLogger.debug(`[AutoSave] Guardando ${persistentPlayers.length} jugadores con cambios`);
+
+    let successCount = 0;
+    let failCount = 0;
 
     for (const player of persistentPlayers) {
       if (player.characterId) {
-        const success = await characterService.saveCharacter(
+        const success = await this.saveWithRetry(
           player.characterId,
-          player.toSaveData()
+          player.toSaveData(),
+          player.name
         );
 
         if (success) {
           player.markSaved();
+          successCount++;
+        } else {
+          failCount++;
+          // Agregar a pendientes
+          this.pendingSaves.set(player.characterId, {
+            attempts: 0,
+            data: player.toSaveData()
+          });
         }
       }
+    }
+
+    if (failCount > 0) {
+      serverLogger.warn(`[AutoSave] Completado: ${successCount} OK, ${failCount} fallidos (en cola de reintentos)`);
+    } else {
+      serverLogger.debug(`[AutoSave] Completado: ${successCount} jugadores guardados`);
+    }
+  }
+
+  /**
+   * Reintentar saves pendientes que fallaron anteriormente
+   */
+  private async retryPendingSaves(): Promise<void> {
+    if (this.pendingSaves.size === 0) return;
+
+    serverLogger.debug(`[AutoSave] Reintentando ${this.pendingSaves.size} saves pendientes`);
+
+    const toRemove: string[] = [];
+
+    for (const [characterId, pending] of this.pendingSaves) {
+      pending.attempts++;
+
+      const success = await characterService.saveCharacter(characterId, pending.data);
+
+      if (success) {
+        toRemove.push(characterId);
+        serverLogger.info(`[AutoSave] Save pendiente exitoso para characterId: ${characterId}`);
+      } else if (pending.attempts >= this.SAVE_RETRY_ATTEMPTS * 2) {
+        // Después de muchos intentos, descartar para evitar acumulación infinita
+        toRemove.push(characterId);
+        serverLogger.error(`[AutoSave] Descartando save pendiente tras ${pending.attempts} intentos: ${characterId}`);
+      }
+    }
+
+    for (const id of toRemove) {
+      this.pendingSaves.delete(id);
     }
   }
 
@@ -1093,6 +1234,18 @@ export class GameServer {
       serverLogger.info(`║  URL: http://localhost:${this.PORT}                ║`);
       serverLogger.info(`║  Auth: ${this.isSupabaseEnabled ? 'HABILITADO' : 'DESHABILITADO (modo guest)'}          ║`);
       serverLogger.info('╚════════════════════════════════════════════╝');
+
+      // Advertencias críticas sobre persistencia
+      if (!this.isSupabaseEnabled) {
+        serverLogger.warn('');
+        serverLogger.warn('⚠️  ═══════════════════════════════════════════════════════════════');
+        serverLogger.warn('⚠️  PERSISTENCIA DESHABILITADA - Los datos NO se guardarán');
+        serverLogger.warn('⚠️  Para habilitar: configurar SUPABASE_URL y SUPABASE_SERVICE_KEY');
+        serverLogger.warn('⚠️  ═══════════════════════════════════════════════════════════════');
+        serverLogger.warn('');
+      } else {
+        serverLogger.info('✓ Persistencia habilitada - datos se guardarán en Supabase');
+      }
 
       this.startAutoSave();
       this.startGameLoops();
