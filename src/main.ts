@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { inject } from '@vercel/analytics';
 import { BootScene } from './scenes/BootScene';
 import { AuthScene } from './scenes/AuthScene';
 import { CharacterSelectScene } from './scenes/CharacterSelectScene';
@@ -7,6 +8,9 @@ import { GameScene } from './scenes/GameScene';
 import { UIScene } from './scenes/UIScene';
 import { GAME_CONFIG } from './config/GameConfig';
 import { socketManager } from './network/SocketManager';
+
+// Initialize Vercel Analytics
+inject();
 
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.CANVAS,
