@@ -11,21 +11,64 @@ export const GAME_CONSTANTS = {
   MAX_MOVE_SPEED: 200,           // Pixels por segundo máximo
   MAX_MOVE_DISTANCE: 10,         // Distancia máxima por update (tiles)
   MIN_ATTACK_INTERVAL: 500,      // Mínimo 500ms entre ataques
-  BASE_DAMAGE: 5,                // Daño base
+  BASE_DAMAGE: 5,                // Daño base melee
+  BASE_MAGIC_DAMAGE: 8,          // Daño base mágico (más alto)
   STRENGTH_DAMAGE_MULTIPLIER: 0.5,
+  INTELLIGENCE_DAMAGE_MULTIPLIER: 0.8, // Inteligencia da más daño mágico
   AGILITY_DODGE_CHANCE: 0.02,    // 2% por punto de agilidad
   MAX_DODGE_CHANCE: 0.30,        // Máximo 30% de evasión
   PVP_DAMAGE_REDUCTION: 0.5,     // 50% menos daño en PvP
+
+  // Regeneración
+  HP_REGEN_INTERVAL: 5000,       // Cada 5 segundos
+  MANA_REGEN_INTERVAL: 3000,     // Cada 3 segundos
+  BASE_HP_REGEN: 2,              // HP base por tick
+  BASE_MANA_REGEN: 5,            // Mana base por tick
+  CONSTITUTION_HP_BONUS: 0.3,    // Bonus HP por constitución
+  INTELLIGENCE_MANA_BONUS: 0.5,  // Bonus mana por inteligencia
+  COMBAT_REGEN_DELAY: 10000,     // 10 segundos sin combate para regenerar
+
+  // Hambre y Sed
+  HUNGER_DECAY_INTERVAL: 60000,  // Cada 60 segundos
+  THIRST_DECAY_INTERVAL: 45000,  // Cada 45 segundos (sed baja más rápido)
+  HUNGER_DECAY_AMOUNT: 2,        // Cuánto baja por tick
+  THIRST_DECAY_AMOUNT: 3,        // Sed baja más rápido
+  LOW_HUNGER_THRESHOLD: 30,      // Debajo de esto, penalización
+  LOW_THIRST_THRESHOLD: 30,
+  STARVATION_DAMAGE: 5,          // Daño si hambre/sed = 0
+  REGEN_HUNGER_BONUS: 75,        // Encima de esto, bonus a regeneración
+};
+
+// Multiplicadores de daño por clase
+export const CLASS_MODIFIERS: Record<string, {
+  meleeDamage: number;
+  magicDamage: number;
+  manaRegen: number;
+  hpRegen: number;
+}> = {
+  warrior:   { meleeDamage: 1.3, magicDamage: 0.5, manaRegen: 0.5, hpRegen: 1.2 },
+  mage:      { meleeDamage: 0.6, magicDamage: 1.5, manaRegen: 1.5, hpRegen: 0.8 },
+  paladin:   { meleeDamage: 1.1, magicDamage: 0.9, manaRegen: 0.9, hpRegen: 1.1 },
+  cleric:    { meleeDamage: 0.8, magicDamage: 1.2, manaRegen: 1.3, hpRegen: 1.0 },
+  assassin:  { meleeDamage: 1.2, magicDamage: 0.4, manaRegen: 0.6, hpRegen: 0.9 },
+  bard:      { meleeDamage: 0.9, magicDamage: 1.0, manaRegen: 1.1, hpRegen: 1.0 },
+  druid:     { meleeDamage: 0.7, magicDamage: 1.3, manaRegen: 1.2, hpRegen: 1.1 },
+  archer:    { meleeDamage: 1.0, magicDamage: 0.6, manaRegen: 0.7, hpRegen: 1.0 },
 };
 
 /**
- * Calcular daño de ataque basado en stats del atacante
+ * Calcular daño de ataque MELEE basado en stats del atacante
  * El servidor calcula esto, NO el cliente
  */
 export function calculateDamage(attacker: Player, target: Player): number {
+  const classModifier = CLASS_MODIFIERS[attacker.class] || CLASS_MODIFIERS['warrior'];
+
   // Daño base + bonus por fuerza
   let damage = GAME_CONSTANTS.BASE_DAMAGE +
     (attacker.strength * GAME_CONSTANTS.STRENGTH_DAMAGE_MULTIPLIER);
+
+  // Multiplicador de clase para melee
+  damage *= classModifier.meleeDamage;
 
   // Bonus por nivel
   damage += Math.floor(attacker.level / 2);
@@ -43,6 +86,86 @@ export function calculateDamage(attacker: Player, target: Player): number {
 
   // Mínimo 1 de daño
   return Math.max(1, damage);
+}
+
+/**
+ * Calcular daño de ataque MÁGICO (hechizos)
+ */
+export function calculateMagicDamage(attacker: Player, target: Player, spellPower: number = 10): number {
+  const classModifier = CLASS_MODIFIERS[attacker.class] || CLASS_MODIFIERS['warrior'];
+
+  // Daño base mágico + bonus por inteligencia
+  let damage = GAME_CONSTANTS.BASE_MAGIC_DAMAGE + spellPower +
+    (attacker.intelligence * GAME_CONSTANTS.INTELLIGENCE_DAMAGE_MULTIPLIER);
+
+  // Multiplicador de clase para magia
+  damage *= classModifier.magicDamage;
+
+  // Bonus por nivel (mayor para hechizos)
+  damage += Math.floor(attacker.level * 0.8);
+
+  // Variación aleatoria (±15%)
+  const variance = 0.85 + (Math.random() * 0.3);
+  damage = Math.floor(damage * variance);
+
+  // Reducción por PvP
+  damage = Math.floor(damage * GAME_CONSTANTS.PVP_DAMAGE_REDUCTION);
+
+  // Resistencia mágica basada en inteligencia del objetivo (menor que física)
+  const magicResist = Math.min(0.3, target.intelligence * 0.005);
+  damage = Math.floor(damage * (1 - magicResist));
+
+  // Mínimo 1 de daño
+  return Math.max(1, damage);
+}
+
+/**
+ * Calcular regeneración de HP para un jugador
+ */
+export function calculateHpRegen(player: Player): number {
+  const classModifier = CLASS_MODIFIERS[player.class] || CLASS_MODIFIERS['warrior'];
+
+  let regen = GAME_CONSTANTS.BASE_HP_REGEN +
+    (player.constitution * GAME_CONSTANTS.CONSTITUTION_HP_BONUS);
+
+  // Multiplicador de clase
+  regen *= classModifier.hpRegen;
+
+  // Bonus si hambre está alta
+  if (player.hunger >= GAME_CONSTANTS.REGEN_HUNGER_BONUS) {
+    regen *= 1.5;
+  }
+  // Penalización si hambre está baja
+  else if (player.hunger < GAME_CONSTANTS.LOW_HUNGER_THRESHOLD) {
+    regen *= 0.5;
+  }
+
+  // Penalización si sed está baja
+  if (player.thirst < GAME_CONSTANTS.LOW_THIRST_THRESHOLD) {
+    regen *= 0.5;
+  }
+
+  return Math.floor(regen);
+}
+
+/**
+ * Calcular regeneración de Mana para un jugador
+ */
+export function calculateManaRegen(player: Player): number {
+  const classModifier = CLASS_MODIFIERS[player.class] || CLASS_MODIFIERS['warrior'];
+
+  let regen = GAME_CONSTANTS.BASE_MANA_REGEN +
+    (player.intelligence * GAME_CONSTANTS.INTELLIGENCE_MANA_BONUS);
+
+  // Multiplicador de clase (magos regeneran más)
+  regen *= classModifier.manaRegen;
+
+  // Penalización si sed está baja (sed afecta más al mana)
+  if (player.thirst < GAME_CONSTANTS.LOW_THIRST_THRESHOLD) {
+    regen *= 0.3;
+  }
+
+  return Math.floor(regen);
 }
 
 /**

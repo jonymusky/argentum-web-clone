@@ -15,7 +15,7 @@ import { getCreatureSoundType } from '../config/Creatures';
 import { CREATURE_SPRITES, getCreatureSpriteConfig } from '../config/CreatureSprites';
 import { getXpForLevel, getLevelUpRewards, MAX_LEVEL } from '../config/Experience';
 import { socketManager } from '../network/SocketManager';
-import { PlayerData, PlayerMovedData, ItemPickedUpData, SpellCastedData, EnemyDamageData, EnemyDeathData, MeleeAttackedData, PlayerHpUpdateData, ItemRespawnData, PvPAttackedData, CriminalStatusData, PvPDeathData } from '../network/types';
+import { PlayerData, PlayerMovedData, ItemPickedUpData, SpellCastedData, EnemyDamageData, EnemyDeathData, MeleeAttackedData, PlayerHpUpdateData, PlayerStatsUpdateData, ItemRespawnData, PvPAttackedData, CriminalStatusData, PvPDeathData } from '../network/types';
 import { AudioManager, initAudioManager, getAudioManager, MAP_MUSIC } from '../audio';
 import { gameLogger } from '../utils/Logger';
 
@@ -352,6 +352,11 @@ export class GameScene extends Phaser.Scene {
     socketManager.onPlayerHpUpdated((data: PlayerHpUpdateData) => {
       if (data.mapId !== this.currentMapId) return;
       this.updateRemotePlayerHp(data);
+    });
+
+    // Manejar actualización de stats del jugador local (regeneración, hambre, sed)
+    socketManager.onPlayerStatsUpdated((data: PlayerStatsUpdateData) => {
+      this.handleStatsUpdate(data);
     });
 
     // Manejar respawn de items
@@ -2997,6 +3002,34 @@ export class GameScene extends Phaser.Scene {
     });
 
     return attackedPlayer;
+  }
+
+  /**
+   * Handle stats update from server (regeneration, hunger, thirst)
+   */
+  private handleStatsUpdate(data: PlayerStatsUpdateData): void {
+    const myId = socketManager.getPlayerId();
+
+    // Only update if this is for us
+    if (data.playerId !== myId) return;
+
+    // Update local player state with server values
+    this.playerState.hp = data.hp;
+    this.playerState.maxHp = data.maxHp;
+    this.playerState.mana = data.mana;
+    this.playerState.maxMana = data.maxMana;
+
+    // Emit stats to UI to update bars
+    this.events.emit('player:stats', {
+      hp: data.hp,
+      maxHp: data.maxHp,
+      mana: data.mana,
+      maxMana: data.maxMana,
+      hunger: data.hunger,
+      thirst: data.thirst
+    });
+
+    gameLogger.debug(`Stats updated: HP=${data.hp}/${data.maxHp}, Mana=${data.mana}/${data.maxMana}, Hunger=${data.hunger}, Thirst=${data.thirst}`);
   }
 
   /**

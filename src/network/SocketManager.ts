@@ -16,6 +16,7 @@ import {
   MeleeAttackData,
   MeleeAttackedData,
   PlayerHpUpdateData,
+  PlayerStatsUpdateData,
   ItemRespawnData,
   AuthResponse,
   CharacterListItem,
@@ -43,6 +44,7 @@ interface SocketCallbacks {
   onEnemyDied?: (data: EnemyDeathData) => void;
   onMeleeAttacked?: (data: MeleeAttackedData) => void;
   onPlayerHpUpdated?: (data: PlayerHpUpdateData) => void;
+  onPlayerStatsUpdated?: (data: PlayerStatsUpdateData) => void;
   onItemRespawned?: (data: ItemRespawnData) => void;
   onConnected?: () => void;
   onDisconnected?: () => void;
@@ -156,6 +158,10 @@ class SocketManager {
 
     this.socket.on('player:hpUpdated', (data: PlayerHpUpdateData) => {
       this.callbacks.onPlayerHpUpdated?.(data);
+    });
+
+    this.socket.on('player:statsUpdated', (data: PlayerStatsUpdateData) => {
+      this.callbacks.onPlayerStatsUpdated?.(data);
     });
 
     this.socket.on('item:respawned', (data: ItemRespawnData) => {
@@ -506,6 +512,10 @@ class SocketManager {
 
   onPlayerHpUpdated(callback: SocketCallbacks['onPlayerHpUpdated']): void {
     this.callbacks.onPlayerHpUpdated = callback;
+  }
+
+  onPlayerStatsUpdated(callback: SocketCallbacks['onPlayerStatsUpdated']): void {
+    this.callbacks.onPlayerStatsUpdated = callback;
   }
 
   onItemRespawned(callback: SocketCallbacks['onItemRespawned']): void {

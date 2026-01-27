@@ -1160,7 +1160,7 @@ export const MAP_DEFINITIONS: Record<number, MapDefinition> = {
   },
 
   // ============================================
-  // MAPA 22: Templo de los Antiguos
+  // MAPA 22: Templo de los Antiguos (Santuario - Zona Segura)
   // ============================================
   22: {
     id: 22,
@@ -1170,7 +1170,7 @@ export const MAP_DEFINITIONS: Record<number, MapDefinition> = {
     height: 35,
     waterBorderWidth: 2,
     defaultSpawn: { x: 7, y: 17 },
-    dangerLevel: 3,
+    dangerLevel: 1, // Zona segura - nivel de peligro bajo
     ambientColor: 0x6a6a8a,
     floorType: 'dungeon',
     isSafeZone: true,

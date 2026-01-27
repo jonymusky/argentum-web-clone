@@ -128,6 +128,8 @@ export interface ServerToClientEvents {
   'pvp:criminalStatus': (data: CriminalStatusData) => void;
   'pvp:death': (data: PvPDeathData) => void;
   'pvp:dodged': (data: PvPDodgedData) => void;
+  // Stats update (regeneration, hunger, thirst)
+  'player:statsUpdated': (data: PlayerStatsUpdateData) => void;
 }
 
 export interface ItemPickupData {
@@ -283,4 +285,15 @@ export interface PvPDodgedData {
   attackerId: string;
   targetId: string;
   mapId: number;
+}
+
+// Stats update for regeneration, hunger, thirst
+export interface PlayerStatsUpdateData {
+  playerId: string;
+  hp: number;
+  maxHp: number;
+  mana: number;
+  maxMana: number;
+  hunger: number;
+  thirst: number;
 }

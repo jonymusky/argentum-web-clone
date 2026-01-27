@@ -8,11 +8,15 @@ import { rateLimiter } from './utils/RateLimiter.js';
 import {
   calculateDamage,
   calculateDodge,
+  calculateMagicDamage,
+  calculateHpRegen,
+  calculateManaRegen,
   validateMovement,
   validatePlayerName,
   validateChatMessage,
   isInRange,
-  sanitizeText
+  sanitizeText,
+  GAME_CONSTANTS
 } from './utils/GameValidation.js';
 import {
   ClientToServerEvents,
@@ -53,6 +57,12 @@ export class GameServer {
   private readonly MAX_CONNECTIONS = 500; // Límite de conexiones simultáneas
   private lastMoveTime: Map<string, number> = new Map(); // Para validar velocidad de movimiento
   private lastAttackTime: Map<string, number> = new Map(); // Para cooldown de ataques
+  private lastCombatTime: Map<string, number> = new Map(); // Para saber si está en combate
+
+  // Game loop timers
+  private regenTimer: NodeJS.Timeout | null = null;
+  private hungerTimer: NodeJS.Timeout | null = null;
+  private thirstTimer: NodeJS.Timeout | null = null;
 
   constructor(port: number = 3000) {
     this.PORT = port;
@@ -761,6 +771,10 @@ export class GameServer {
     const actualDamage = Math.min(serverCalculatedDamage, target.hp);
     target.hp = Math.max(0, target.hp - serverCalculatedDamage);
 
+    // Marcar tiempo de combate para ambos (afecta regeneración)
+    this.lastCombatTime.set(socket.id, now);
+    this.lastCombatTime.set(data.targetId, now);
+
     // If attacker hit an innocent player, attacker becomes criminal
     if (!target.isCriminal && !attacker.isCriminal) {
       attacker.setCriminal(true);
@@ -910,6 +924,163 @@ export class GameServer {
     }
   }
 
+  // ==================== GAME LOOPS ====================
+
+  private startGameLoops(): void {
+    // Regeneración de HP y Mana cada 5 segundos
+    this.regenTimer = setInterval(() => {
+      this.processRegeneration();
+    }, GAME_CONSTANTS.HP_REGEN_INTERVAL);
+
+    // Hambre cada 60 segundos
+    this.hungerTimer = setInterval(() => {
+      this.processHunger();
+    }, GAME_CONSTANTS.HUNGER_DECAY_INTERVAL);
+
+    // Sed cada 45 segundos
+    this.thirstTimer = setInterval(() => {
+      this.processThirst();
+    }, GAME_CONSTANTS.THIRST_DECAY_INTERVAL);
+
+    gameLogger.info('Game loops iniciados (regen, hambre, sed)');
+  }
+
+  private stopGameLoops(): void {
+    if (this.regenTimer) {
+      clearInterval(this.regenTimer);
+      this.regenTimer = null;
+    }
+    if (this.hungerTimer) {
+      clearInterval(this.hungerTimer);
+      this.hungerTimer = null;
+    }
+    if (this.thirstTimer) {
+      clearInterval(this.thirstTimer);
+      this.thirstTimer = null;
+    }
+  }
+
+  private processRegeneration(): void {
+    const now = Date.now();
+
+    for (const [socketId, player] of this.players) {
+      // No regenerar si está en combate reciente
+      const lastCombat = this.lastCombatTime.get(socketId) || 0;
+      if (now - lastCombat < GAME_CONSTANTS.COMBAT_REGEN_DELAY) {
+        continue;
+      }
+
+      let hpChanged = false;
+      let manaChanged = false;
+
+      // Regenerar HP si no está al máximo
+      if (player.hp < player.maxHp) {
+        const hpRegen = calculateHpRegen(player);
+        player.hp = Math.min(player.maxHp, player.hp + hpRegen);
+        hpChanged = true;
+      }
+
+      // Regenerar Mana si no está al máximo
+      if (player.mana < player.maxMana) {
+        const manaRegen = calculateManaRegen(player);
+        player.mana = Math.min(player.maxMana, player.mana + manaRegen);
+        manaChanged = true;
+      }
+
+      // Notificar al cliente si hubo cambios
+      if (hpChanged || manaChanged) {
+        const socket = this.io.sockets.sockets.get(socketId);
+        if (socket) {
+          socket.emit('player:statsUpdated', {
+            playerId: socketId,
+            hp: player.hp,
+            maxHp: player.maxHp,
+            mana: player.mana,
+            maxMana: player.maxMana,
+            hunger: player.hunger,
+            thirst: player.thirst
+          });
+        }
+      }
+    }
+  }
+
+  private processHunger(): void {
+    for (const [socketId, player] of this.players) {
+      // Reducir hambre
+      player.hunger = Math.max(0, player.hunger - GAME_CONSTANTS.HUNGER_DECAY_AMOUNT);
+
+      // Si hambre llega a 0, hacer daño
+      if (player.hunger === 0) {
+        player.hp = Math.max(1, player.hp - GAME_CONSTANTS.STARVATION_DAMAGE);
+        gameLogger.debug(`${player.name} está muriendo de hambre`);
+      }
+
+      // Notificar al cliente
+      const socket = this.io.sockets.sockets.get(socketId);
+      if (socket) {
+        socket.emit('player:statsUpdated', {
+          playerId: socketId,
+          hp: player.hp,
+          maxHp: player.maxHp,
+          mana: player.mana,
+          maxMana: player.maxMana,
+          hunger: player.hunger,
+          thirst: player.thirst
+        });
+
+        // Advertencia si hambre está baja
+        if (player.hunger === GAME_CONSTANTS.LOW_HUNGER_THRESHOLD) {
+          socket.emit('chat:message', {
+            playerId: 'system',
+            playerName: 'Sistema',
+            text: '¡Tienes hambre! Come algo pronto.',
+            timestamp: Date.now(),
+            type: 'system'
+          });
+        }
+      }
+    }
+  }
+
+  private processThirst(): void {
+    for (const [socketId, player] of this.players) {
+      // Reducir sed
+      player.thirst = Math.max(0, player.thirst - GAME_CONSTANTS.THIRST_DECAY_AMOUNT);
+
+      // Si sed llega a 0, hacer daño
+      if (player.thirst === 0) {
+        player.hp = Math.max(1, player.hp - GAME_CONSTANTS.STARVATION_DAMAGE);
+        gameLogger.debug(`${player.name} está muriendo de sed`);
+      }
+
+      // Notificar al cliente
+      const socket = this.io.sockets.sockets.get(socketId);
+      if (socket) {
+        socket.emit('player:statsUpdated', {
+          playerId: socketId,
+          hp: player.hp,
+          maxHp: player.maxHp,
+          mana: player.mana,
+          maxMana: player.maxMana,
+          hunger: player.hunger,
+          thirst: player.thirst
+        });
+
+        // Advertencia si sed está baja
+        if (player.thirst === GAME_CONSTANTS.LOW_THIRST_THRESHOLD) {
+          socket.emit('chat:message', {
+            playerId: 'system',
+            playerName: 'Sistema',
+            text: '¡Tienes sed! Bebe algo pronto.',
+            timestamp: Date.now(),
+            type: 'system'
+          });
+        }
+      }
+    }
+  }
+
   // ==================== SERVER ====================
 
   start(): void {
@@ -924,6 +1095,7 @@ export class GameServer {
       serverLogger.info('╚════════════════════════════════════════════╝');
 
       this.startAutoSave();
+      this.startGameLoops();
     });
   }
 
@@ -931,6 +1103,7 @@ export class GameServer {
     serverLogger.info('Deteniendo servidor...');
 
     this.stopAutoSave();
+    this.stopGameLoops();
 
     // Guardar todos los jugadores antes de cerrar
     await this.saveAllPlayers();

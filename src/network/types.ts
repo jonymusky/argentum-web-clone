@@ -174,6 +174,8 @@ export interface ServerToClientEvents {
   'pvp:attacked': (data: PvPAttackedData) => void;
   'pvp:criminalStatus': (data: CriminalStatusData) => void;
   'pvp:death': (data: PvPDeathData) => void;
+  // Stats update (regeneration, hunger, thirst)
+  'player:statsUpdated': (data: PlayerStatsUpdateData) => void;
 }
 
 // ==================== DATA TYPES ====================
@@ -240,6 +242,16 @@ export interface PlayerHpUpdateData {
   hp: number;
   maxHp: number;
   mapId: number;
+}
+
+export interface PlayerStatsUpdateData {
+  playerId: string;
+  hp: number;
+  maxHp: number;
+  mana: number;
+  maxMana: number;
+  hunger: number;
+  thirst: number;
 }
 
 export interface ItemRespawnData {

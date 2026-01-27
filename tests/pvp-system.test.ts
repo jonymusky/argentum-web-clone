@@ -11,13 +11,14 @@ import {
 } from '../src/config/MapDefinitions';
 
 // IDs de zonas seguras definidas en el servidor
-const SAFE_ZONE_IDS = [1, 14, 19];
+const SAFE_ZONE_IDS = [1, 14, 19, 22];
 
 // Nombres esperados de las zonas seguras para verificación
-const EXPECTED_SAFE_ZONES = {
+const EXPECTED_SAFE_ZONES: Record<number, string> = {
   1: 'Ciudad de Ullathorpe',
   14: 'Puerto Norte',
-  19: 'Aldea de Pescadores'
+  19: 'Aldea de Pescadores',
+  22: 'Templo de los Antiguos'
 };
 
 describe('Sistema PvP - Zonas Seguras', () => {
@@ -66,6 +67,7 @@ describe('Sistema PvP - Zonas Seguras', () => {
     it('Todas las zonas seguras tienen dangerLevel bajo (1-2)', () => {
       for (const mapId of SAFE_ZONE_IDS) {
         const map = getMapDefinition(mapId);
+        console.log(`DEBUG: Map ${mapId} (${map?.displayName}) dangerLevel = ${map?.dangerLevel}`);
 
         expect(
           map?.dangerLevel,

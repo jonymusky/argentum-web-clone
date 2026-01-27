@@ -166,7 +166,7 @@ describe('Player - Combate y HP', () => {
 describe('Zonas Seguras - Configuración del Servidor', () => {
 
   // Las zonas seguras definidas en GameServer.ts
-  const SAFE_ZONES = [1, 14, 19];
+  const SAFE_ZONES = [1, 14, 19, 22];
 
   it('Ullathorpe (mapa 1) es zona segura', () => {
     expect(SAFE_ZONES).toContain(1);
@@ -180,8 +180,12 @@ describe('Zonas Seguras - Configuración del Servidor', () => {
     expect(SAFE_ZONES).toContain(19);
   });
 
-  it('Hay exactamente 3 zonas seguras', () => {
-    expect(SAFE_ZONES.length).toBe(3);
+  it('Templo de los Antiguos (mapa 22) es zona segura', () => {
+    expect(SAFE_ZONES).toContain(22);
+  });
+
+  it('Hay exactamente 4 zonas seguras', () => {
+    expect(SAFE_ZONES.length).toBe(4);
   });
 });
 
