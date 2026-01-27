@@ -305,9 +305,17 @@ export class AuthScene extends Phaser.Scene {
       return;
     }
 
-    if (password.length < 6) {
-      this.showError('La contraseña debe tener al menos 6 caracteres');
+    if (password.length < 8) {
+      this.showError('La contraseña debe tener al menos 8 caracteres');
       return;
+    }
+
+    if (this.currentMode === 'register') {
+      // Validar que tenga letras y números
+      if (!/[a-zA-Z]/.test(password) || !/[0-9]/.test(password)) {
+        this.showError('La contraseña debe contener letras y números');
+        return;
+      }
     }
 
     if (this.currentMode === 'register') {
@@ -345,11 +353,15 @@ export class AuthScene extends Phaser.Scene {
           authStorage.clearRememberEmail();
         }
 
-        this.showStatus('¡Bienvenido!', '#44ff44');
-
-        // Limpiar y transicionar
-        this.cleanup();
-        this.scene.start('CharacterSelectScene');
+        if (this.currentMode === 'register') {
+          // Registro exitoso - mostrar mensaje de verificación
+          this.showEmailVerificationMessage(email);
+        } else {
+          // Login exitoso - ir a selección de personajes
+          this.showStatus('¡Bienvenido!', '#44ff44');
+          this.cleanup();
+          this.scene.start('CharacterSelectScene');
+        }
       } else {
         this.showError(response.error || 'Error desconocido');
       }
@@ -439,6 +451,78 @@ export class AuthScene extends Phaser.Scene {
 
   private clearError(): void {
     this.statusText.setText('');
+  }
+
+  private showEmailVerificationMessage(email: string): void {
+    // Ocultar formulario
+    if (this.formContainer) {
+      this.formContainer.style.display = 'none';
+    }
+
+    // Ocultar tabs
+    if (this.tabButtons) {
+      this.tabButtons.login.setVisible(false);
+      this.tabButtons.register.setVisible(false);
+    }
+
+    const { width, height } = this.scale;
+
+    // Icono de email (usando texto)
+    this.add.text(width / 2, height / 2 - 100, '✉️', {
+      fontSize: '64px'
+    }).setOrigin(0.5);
+
+    // Título
+    this.add.text(width / 2, height / 2 - 20, '¡Revisa tu correo!', {
+      fontSize: '28px',
+      fontFamily: 'Georgia, serif',
+      color: '#ffd700',
+      fontStyle: 'bold'
+    }).setOrigin(0.5);
+
+    // Mensaje
+    this.add.text(width / 2, height / 2 + 30, `Enviamos un link de verificación a:`, {
+      fontSize: '16px',
+      fontFamily: 'Arial',
+      color: '#cccccc'
+    }).setOrigin(0.5);
+
+    this.add.text(width / 2, height / 2 + 55, email, {
+      fontSize: '18px',
+      fontFamily: 'Arial',
+      color: '#ffffff',
+      fontStyle: 'bold'
+    }).setOrigin(0.5);
+
+    this.add.text(width / 2, height / 2 + 100, 'Haz clic en el link del correo para activar tu cuenta.\nLuego podrás ingresar aquí.', {
+      fontSize: '14px',
+      fontFamily: 'Arial',
+      color: '#888888',
+      align: 'center',
+      lineSpacing: 5
+    }).setOrigin(0.5);
+
+    // Botón para volver a login
+    const backBtn = this.add.text(width / 2, height / 2 + 180, '← Volver a Ingresar', {
+      fontSize: '16px',
+      fontFamily: 'Arial',
+      color: '#ffd700'
+    }).setOrigin(0.5).setInteractive();
+
+    backBtn.on('pointerover', () => {
+      backBtn.setColor('#ffffff');
+      this.input.setDefaultCursor('pointer');
+    });
+
+    backBtn.on('pointerout', () => {
+      backBtn.setColor('#ffd700');
+      this.input.setDefaultCursor('default');
+    });
+
+    backBtn.on('pointerdown', () => {
+      // Recargar la escena
+      this.scene.restart();
+    });
   }
 
   private cleanup(): void {
