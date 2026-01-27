@@ -176,6 +176,32 @@ export class GameScene extends Phaser.Scene {
       this.registry.remove('initialPosition');
     }
 
+    // Cargar stats del servidor (si viene de persistencia)
+    const initialStats = this.registry.get('initialStats') as {
+      level: number; experience: number; gold: number;
+      hp: number; maxHp: number; mana: number; maxMana: number;
+      energy: number; maxEnergy: number; hunger: number; thirst: number;
+      kills: number; deaths: number;
+    } | undefined;
+    if (initialStats) {
+      this.playerState.level = initialStats.level;
+      this.playerState.exp = initialStats.experience;
+      this.playerState.gold = initialStats.gold;
+      this.playerState.hp = initialStats.hp;
+      this.playerState.maxHp = initialStats.maxHp;
+      this.playerState.mana = initialStats.mana;
+      this.playerState.maxMana = initialStats.maxMana;
+      // Store energy, hunger, thirst for UI
+      this.registry.set('playerEnergy', initialStats.energy);
+      this.registry.set('playerMaxEnergy', initialStats.maxEnergy);
+      this.registry.set('playerHunger', initialStats.hunger);
+      this.registry.set('playerThirst', initialStats.thirst);
+      this.registry.set('playerKills', initialStats.kills);
+      this.registry.set('playerDeaths', initialStats.deaths);
+      // Clear the registry to avoid using it again on scene restart
+      this.registry.remove('initialStats');
+    }
+
     // Cargar definición del mapa inicial
     const mapDef = getMapDefinition(this.currentMapId);
     if (!mapDef) {

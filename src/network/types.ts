@@ -280,6 +280,21 @@ export interface JoinResponse {
   x?: number;
   y?: number;
   mapId?: number;
+  // Player stats from database
+  level?: number;
+  experience?: number;
+  gold?: number;
+  hp?: number;
+  maxHp?: number;
+  mana?: number;
+  maxMana?: number;
+  energy?: number;
+  maxEnergy?: number;
+  hunger?: number;
+  thirst?: number;
+  // PvP stats
+  kills?: number;
+  deaths?: number;
 }
 
 export interface MoveData {

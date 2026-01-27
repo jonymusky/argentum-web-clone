@@ -73,7 +73,18 @@ export class GameServer {
     this.PORT = port;
 
     // HTTP server con health check endpoint para Railway/Docker
-    this.httpServer = createServer((req, res) => {
+    this.httpServer = createServer(async (req, res) => {
+      // CORS headers for API endpoints
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204);
+        res.end();
+        return;
+      }
+
       if (req.url === '/health' || req.url === '/') {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({
@@ -81,6 +92,12 @@ export class GameServer {
           players: this.players.size,
           uptime: process.uptime()
         }));
+      } else if (req.url === '/api/leaderboard') {
+        // Leaderboard API endpoint
+        await this.handleLeaderboardRequest(res);
+      } else if (req.url === '/api/online') {
+        // Online players API endpoint
+        this.handleOnlinePlayersRequest(res);
       } else {
         res.writeHead(404);
         res.end();
@@ -405,7 +422,14 @@ export class GameServer {
   private async handleCharacterSelect(
     socket: TypedSocket,
     data: CharacterSelectData,
-    callback: (response: { success: boolean; id: string; players: PlayerData[]; error?: string; x?: number; y?: number; mapId?: number }) => void
+    callback: (response: {
+      success: boolean; id: string; players: PlayerData[]; error?: string;
+      x?: number; y?: number; mapId?: number;
+      level?: number; experience?: number; gold?: number;
+      hp?: number; maxHp?: number; mana?: number; maxMana?: number;
+      energy?: number; maxEnergy?: number; hunger?: number; thirst?: number;
+      kills?: number; deaths?: number;
+    }) => void
   ): Promise<void> {
     try {
       const user = await authService.verifyToken(data.accessToken);
@@ -472,7 +496,21 @@ export class GameServer {
         // Send player's saved position for persistence
         x: player.x,
         y: player.y,
-        mapId: player.mapId
+        mapId: player.mapId,
+        // Send all player stats
+        level: player.level,
+        experience: player.experience,
+        gold: player.gold,
+        hp: player.hp,
+        maxHp: player.maxHp,
+        mana: player.mana,
+        maxMana: player.maxMana,
+        energy: player.energy,
+        maxEnergy: player.maxEnergy,
+        hunger: player.hunger,
+        thirst: player.thirst,
+        kills: player.kills,
+        deaths: player.deaths
       });
     } catch (error) {
       serverLogger.error('CharacterSelect error:', error);
@@ -989,6 +1027,10 @@ export class GameServer {
   private handlePvPDeath(victim: Player, killer: Player, mapId: number): void {
     pvpLogger.info(`${killer.name} mató a ${victim.name}`);
 
+    // Update PvP stats
+    killer.addKill();
+    victim.addDeath();
+
     // Notify all players of the death
     this.io.emit('pvp:death', {
       victimId: victim.id,
@@ -1387,6 +1429,84 @@ export class GameServer {
         }
       }
     }
+  }
+
+  // ==================== API ENDPOINTS ====================
+
+  private async handleLeaderboardRequest(res: import('http').ServerResponse): Promise<void> {
+    try {
+      const { getSupabase, isSupabaseConfigured } = await import('./config/supabase.js');
+
+      if (!isSupabaseConfigured()) {
+        res.writeHead(503, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Database not configured' }));
+        return;
+      }
+
+      const supabase = getSupabase();
+
+      // Get top players by level and kills
+      const { data: characters, error } = await supabase
+        .from('characters')
+        .select('name, level, experience, class, race, kills, deaths, gold, last_login')
+        .order('level', { ascending: false })
+        .order('kills', { ascending: false })
+        .limit(50);
+
+      if (error) {
+        serverLogger.error('Leaderboard query error:', error);
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Database error' }));
+        return;
+      }
+
+      // Calculate K/D ratio for each player
+      const leaderboard = (characters || []).map(c => ({
+        name: c.name,
+        level: c.level,
+        experience: c.experience,
+        class: c.class,
+        race: c.race,
+        kills: c.kills || 0,
+        deaths: c.deaths || 0,
+        kd: c.deaths > 0 ? ((c.kills || 0) / c.deaths).toFixed(2) : (c.kills || 0).toString(),
+        gold: c.gold,
+        lastLogin: c.last_login
+      }));
+
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        success: true,
+        timestamp: new Date().toISOString(),
+        totalPlayers: leaderboard.length,
+        onlinePlayers: this.players.size,
+        leaderboard
+      }));
+    } catch (error) {
+      serverLogger.error('Leaderboard error:', error);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Internal server error' }));
+    }
+  }
+
+  private handleOnlinePlayersRequest(res: import('http').ServerResponse): void {
+    const onlinePlayers = Array.from(this.players.values()).map(p => ({
+      name: p.name,
+      level: p.level,
+      class: p.class,
+      mapId: p.mapId,
+      isCriminal: p.isCriminal,
+      kills: p.kills,
+      deaths: p.deaths
+    }));
+
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({
+      success: true,
+      timestamp: new Date().toISOString(),
+      count: onlinePlayers.length,
+      players: onlinePlayers
+    }));
   }
 
   // ==================== SERVER ====================

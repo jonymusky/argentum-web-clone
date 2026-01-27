@@ -45,6 +45,8 @@ export class Player {
 
   // PvP status
   isCriminal: boolean = false;
+  kills: number = 0;
+  deaths: number = 0;
 
   // Tracking de cambios para persistencia
   private _dirty: boolean = false;
@@ -95,6 +97,8 @@ export class Player {
 
     // PvP status
     player.isCriminal = character.is_criminal || false;
+    player.kills = character.kills || 0;
+    player.deaths = character.deaths || 0;
 
     return player;
   }
@@ -227,6 +231,8 @@ export class Player {
       head_id: this.headId,
       body_id: this.bodyId,
       is_criminal: this.isCriminal,
+      kills: this.kills,
+      deaths: this.deaths,
       inventory: this.inventory,
       equipped: this.equipped
     };
@@ -255,6 +261,22 @@ export class Player {
    */
   setCriminal(isCriminal: boolean): void {
     this.isCriminal = isCriminal;
+    this._dirty = true;
+  }
+
+  /**
+   * Add a kill to this player's stats
+   */
+  addKill(): void {
+    this.kills++;
+    this._dirty = true;
+  }
+
+  /**
+   * Add a death to this player's stats
+   */
+  addDeath(): void {
+    this.deaths++;
     this._dirty = true;
   }
 }

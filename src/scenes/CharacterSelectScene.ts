@@ -377,6 +377,23 @@ export class CharacterSelectScene extends Phaser.Scene {
           });
         }
 
+        // Guardar stats del servidor
+        this.registry.set('initialStats', {
+          level: response.level ?? 1,
+          experience: response.experience ?? 0,
+          gold: response.gold ?? 0,
+          hp: response.hp ?? 100,
+          maxHp: response.maxHp ?? 100,
+          mana: response.mana ?? 50,
+          maxMana: response.maxMana ?? 50,
+          energy: response.energy ?? 100,
+          maxEnergy: response.maxEnergy ?? 100,
+          hunger: response.hunger ?? 100,
+          thirst: response.thirst ?? 100,
+          kills: response.kills ?? 0,
+          deaths: response.deaths ?? 0
+        });
+
         // Sonido de éxito
         this.playSuccessSound();
 

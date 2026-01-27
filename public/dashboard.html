@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Argentum Online - Dashboard</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+      min-height: 100vh;
+      color: #e0e0e0;
+    }
+
+    .container {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+
+    header {
+      text-align: center;
+      padding: 30px 0;
+      border-bottom: 2px solid #ffd700;
+      margin-bottom: 30px;
+    }
+
+    h1 {
+      font-size: 2.5rem;
+      color: #ffd700;
+      text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+      margin-bottom: 10px;
+    }
+
+    .subtitle {
+      color: #888;
+      font-size: 1.1rem;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 20px;
+      margin-bottom: 30px;
+    }
+
+    .stat-card {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 215, 0, 0.3);
+      border-radius: 10px;
+      padding: 20px;
+      text-align: center;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+
+    .stat-card:hover {
+      transform: translateY(-5px);
+      box-shadow: 0 10px 20px rgba(255, 215, 0, 0.2);
+    }
+
+    .stat-value {
+      font-size: 2.5rem;
+      font-weight: bold;
+      color: #ffd700;
+    }
+
+    .stat-label {
+      color: #888;
+      font-size: 0.9rem;
+      margin-top: 5px;
+    }
+
+    .section {
+      margin-bottom: 40px;
+    }
+
+    .section-title {
+      font-size: 1.5rem;
+      color: #ffd700;
+      margin-bottom: 20px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid rgba(255, 215, 0, 0.3);
+    }
+
+    .tabs {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    .tab {
+      padding: 10px 20px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 215, 0, 0.3);
+      border-radius: 5px;
+      cursor: pointer;
+      transition: all 0.2s;
+      color: #e0e0e0;
+    }
+
+    .tab:hover, .tab.active {
+      background: rgba(255, 215, 0, 0.2);
+      border-color: #ffd700;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: rgba(255, 255, 255, 0.02);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    th, td {
+      padding: 15px;
+      text-align: left;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    th {
+      background: rgba(255, 215, 0, 0.1);
+      color: #ffd700;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    th:hover {
+      background: rgba(255, 215, 0, 0.2);
+    }
+
+    tr:hover {
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .rank {
+      width: 50px;
+      text-align: center;
+    }
+
+    .rank-1 { color: #ffd700; font-weight: bold; }
+    .rank-2 { color: #c0c0c0; font-weight: bold; }
+    .rank-3 { color: #cd7f32; font-weight: bold; }
+
+    .class-badge {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 3px;
+      font-size: 0.8rem;
+      font-weight: 500;
+    }
+
+    .class-warrior { background: #8b0000; }
+    .class-mage { background: #4b0082; }
+    .class-paladin { background: #ffd700; color: #000; }
+    .class-cleric { background: #ffffff; color: #000; }
+    .class-assassin { background: #2f4f4f; }
+    .class-bard { background: #ff69b4; color: #000; }
+    .class-druid { background: #228b22; }
+    .class-archer { background: #8b4513; }
+
+    .online-indicator {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      margin-right: 5px;
+    }
+
+    .online { background: #00ff00; box-shadow: 0 0 5px #00ff00; }
+    .offline { background: #555; }
+
+    .criminal {
+      color: #ff4444;
+    }
+
+    .loading {
+      text-align: center;
+      padding: 50px;
+      color: #888;
+    }
+
+    .spinner {
+      border: 3px solid rgba(255, 215, 0, 0.1);
+      border-top: 3px solid #ffd700;
+      border-radius: 50%;
+      width: 40px;
+      height: 40px;
+      animation: spin 1s linear infinite;
+      margin: 0 auto 20px;
+    }
+
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+
+    .error {
+      background: rgba(255, 0, 0, 0.1);
+      border: 1px solid #ff4444;
+      padding: 20px;
+      border-radius: 10px;
+      text-align: center;
+      color: #ff4444;
+    }
+
+    .refresh-btn {
+      background: rgba(255, 215, 0, 0.2);
+      border: 1px solid #ffd700;
+      color: #ffd700;
+      padding: 10px 20px;
+      border-radius: 5px;
+      cursor: pointer;
+      font-size: 1rem;
+      transition: all 0.2s;
+    }
+
+    .refresh-btn:hover {
+      background: rgba(255, 215, 0, 0.3);
+    }
+
+    .last-update {
+      color: #666;
+      font-size: 0.9rem;
+      margin-left: 20px;
+    }
+
+    footer {
+      text-align: center;
+      padding: 30px;
+      color: #555;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      margin-top: 50px;
+    }
+
+    @media (max-width: 768px) {
+      h1 { font-size: 1.8rem; }
+      .stats-grid { grid-template-columns: 1fr 1fr; }
+      th, td { padding: 10px 5px; font-size: 0.85rem; }
+      .tabs { flex-wrap: wrap; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Argentum Online</h1>
+      <p class="subtitle">Dashboard del Servidor</p>
+    </header>
+
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-value" id="online-count">-</div>
+        <div class="stat-label">Jugadores Online</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="total-count">-</div>
+        <div class="stat-label">Total Personajes</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="total-kills">-</div>
+        <div class="stat-label">Muertes PvP</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="top-level">-</div>
+        <div class="stat-label">Nivel Máximo</div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
+        <h2 class="section-title" style="border: none; margin: 0; padding: 0;">Clasificación</h2>
+        <div>
+          <button class="refresh-btn" onclick="loadData()">Actualizar</button>
+          <span class="last-update" id="last-update"></span>
+        </div>
+      </div>
+
+      <div class="tabs">
+        <button class="tab active" onclick="switchTab('level')">Por Nivel</button>
+        <button class="tab" onclick="switchTab('kills')">Por Kills</button>
+        <button class="tab" onclick="switchTab('kd')">Por K/D</button>
+        <button class="tab" onclick="switchTab('online')">Online Ahora</button>
+      </div>
+
+      <div id="leaderboard-container">
+        <div class="loading">
+          <div class="spinner"></div>
+          <p>Cargando datos...</p>
+        </div>
+      </div>
+    </div>
+
+    <footer>
+      <p>Argentum Online Web Clone - Dashboard</p>
+    </footer>
+  </div>
+
+  <script>
+    // Configuration
+    const API_BASE = window.location.hostname === 'localhost'
+      ? 'http://localhost:3000'
+      : window.location.origin.replace(/:\d+$/, ':3000');
+
+    let leaderboardData = [];
+    let onlineData = [];
+    let currentTab = 'level';
+
+    // Fetch data from API
+    async function loadData() {
+      try {
+        const [leaderboardRes, onlineRes] = await Promise.all([
+          fetch(`${API_BASE}/api/leaderboard`),
+          fetch(`${API_BASE}/api/online`)
+        ]);
+
+        if (!leaderboardRes.ok || !onlineRes.ok) {
+          throw new Error('API request failed');
+        }
+
+        const leaderboard = await leaderboardRes.json();
+        const online = await onlineRes.json();
+
+        leaderboardData = leaderboard.leaderboard || [];
+        onlineData = online.players || [];
+
+        // Update stats cards
+        document.getElementById('online-count').textContent = online.count || 0;
+        document.getElementById('total-count').textContent = leaderboard.totalPlayers || 0;
+
+        const totalKills = leaderboardData.reduce((sum, p) => sum + (p.kills || 0), 0);
+        document.getElementById('total-kills').textContent = totalKills;
+
+        const topLevel = leaderboardData.length > 0 ? Math.max(...leaderboardData.map(p => p.level)) : 0;
+        document.getElementById('top-level').textContent = topLevel;
+
+        // Update last update time
+        document.getElementById('last-update').textContent = `Última actualización: ${new Date().toLocaleTimeString()}`;
+
+        // Render current tab
+        renderTable();
+      } catch (error) {
+        console.error('Error loading data:', error);
+        document.getElementById('leaderboard-container').innerHTML = `
+          <div class="error">
+            <p>Error al cargar datos del servidor</p>
+            <p style="font-size: 0.9rem; margin-top: 10px;">${error.message}</p>
+            <button class="refresh-btn" style="margin-top: 15px;" onclick="loadData()">Reintentar</button>
+          </div>
+        `;
+      }
+    }
+
+    // Switch tab
+    function switchTab(tab) {
+      currentTab = tab;
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      event.target.classList.add('active');
+      renderTable();
+    }
+
+    // Render table based on current tab
+    function renderTable() {
+      let data = [];
+      let columns = [];
+
+      if (currentTab === 'online') {
+        data = onlineData;
+        columns = ['#', 'Nombre', 'Nivel', 'Clase', 'Mapa', 'Kills', 'Deaths'];
+      } else {
+        data = [...leaderboardData];
+
+        // Sort based on tab
+        switch (currentTab) {
+          case 'kills':
+            data.sort((a, b) => (b.kills || 0) - (a.kills || 0));
+            break;
+          case 'kd':
+            data.sort((a, b) => {
+              const kdA = a.deaths > 0 ? a.kills / a.deaths : a.kills;
+              const kdB = b.deaths > 0 ? b.kills / b.deaths : b.kills;
+              return kdB - kdA;
+            });
+            break;
+          default: // level
+            data.sort((a, b) => b.level - a.level || b.experience - a.experience);
+        }
+
+        columns = ['#', 'Nombre', 'Nivel', 'Clase', 'Raza', 'Kills', 'Deaths', 'K/D', 'Oro'];
+      }
+
+      if (data.length === 0) {
+        document.getElementById('leaderboard-container').innerHTML = `
+          <div class="loading">
+            <p>${currentTab === 'online' ? 'No hay jugadores online' : 'No hay datos disponibles'}</p>
+          </div>
+        `;
+        return;
+      }
+
+      const onlineNames = new Set(onlineData.map(p => p.name));
+
+      let html = `<table><thead><tr>`;
+      columns.forEach(col => {
+        html += `<th>${col}</th>`;
+      });
+      html += `</tr></thead><tbody>`;
+
+      data.forEach((player, index) => {
+        const rank = index + 1;
+        const rankClass = rank <= 3 ? `rank-${rank}` : '';
+        const isOnline = onlineNames.has(player.name);
+        const classKey = (player.class || 'warrior').toLowerCase();
+        const criminalClass = player.isCriminal ? 'criminal' : '';
+        const kd = player.deaths > 0 ? (player.kills / player.deaths).toFixed(2) : player.kills;
+
+        html += `<tr>`;
+        html += `<td class="rank ${rankClass}">${rank}</td>`;
+        html += `<td class="${criminalClass}">
+          <span class="online-indicator ${isOnline ? 'online' : 'offline'}"></span>
+          ${player.name}
+        </td>`;
+        html += `<td>${player.level}</td>`;
+        html += `<td><span class="class-badge class-${classKey}">${translateClass(player.class)}</span></td>`;
+
+        if (currentTab !== 'online') {
+          html += `<td>${translateRace(player.race)}</td>`;
+        } else {
+          html += `<td>Mapa ${player.mapId}</td>`;
+        }
+
+        html += `<td>${player.kills || 0}</td>`;
+        html += `<td>${player.deaths || 0}</td>`;
+
+        if (currentTab !== 'online') {
+          html += `<td>${kd}</td>`;
+          html += `<td>${formatNumber(player.gold || 0)}</td>`;
+        }
+
+        html += `</tr>`;
+      });
+
+      html += `</tbody></table>`;
+      document.getElementById('leaderboard-container').innerHTML = html;
+    }
+
+    // Helper functions
+    function translateClass(cls) {
+      const classes = {
+        warrior: 'Guerrero',
+        mage: 'Mago',
+        paladin: 'Paladín',
+        cleric: 'Clérigo',
+        assassin: 'Asesino',
+        bard: 'Bardo',
+        druid: 'Druida',
+        archer: 'Arquero'
+      };
+      return classes[cls?.toLowerCase()] || cls || 'Guerrero';
+    }
+
+    function translateRace(race) {
+      const races = {
+        human: 'Humano',
+        elf: 'Elfo',
+        dark_elf: 'Elfo Oscuro',
+        dwarf: 'Enano',
+        gnome: 'Gnomo'
+      };
+      return races[race?.toLowerCase()] || race || 'Humano';
+    }
+
+    function formatNumber(num) {
+      return num.toLocaleString('es-AR');
+    }
+
+    // Auto-refresh every 30 seconds
+    setInterval(loadData, 30000);
+
+    // Initial load
+    loadData();
+  </script>
+</body>
+</html>
