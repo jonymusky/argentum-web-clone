@@ -42,16 +42,35 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
     const supabase = createClient(supabaseUrl, supabaseKey);
 
-    const { data: characters, error } = await supabase
-      .from('characters')
+    // Try public_leaderboard view first, fallback to characters table
+    let characters;
+    let error;
+
+    // First try the public view (no RLS)
+    const viewResult = await supabase
+      .from('public_leaderboard')
       .select('name, level, experience, class, race, kills, deaths, gold, last_login')
-      .order('level', { ascending: false })
-      .order('kills', { ascending: false })
       .limit(50);
 
+    if (viewResult.error) {
+      // Fallback to characters table (requires service key to bypass RLS)
+      console.log('View not found, trying characters table:', viewResult.error.message);
+      const tableResult = await supabase
+        .from('characters')
+        .select('name, level, experience, class, race, kills, deaths, gold, last_login')
+        .order('level', { ascending: false })
+        .order('kills', { ascending: false })
+        .limit(50);
+      characters = tableResult.data;
+      error = tableResult.error;
+    } else {
+      characters = viewResult.data;
+      error = viewResult.error;
+    }
+
     if (error) {
-      console.error('Leaderboard query error:', error);
-      return res.status(200).json(demoResponse('Database error - showing demo data'));
+      console.error('Leaderboard query error:', error.message, error.details, error.hint);
+      return res.status(200).json(demoResponse(`Database error: ${error.message}`));
     }
 
     if (!characters || characters.length === 0) {

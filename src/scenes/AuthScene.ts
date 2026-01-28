@@ -61,8 +61,8 @@ export class AuthScene extends Phaser.Scene {
       wordWrap: { width: 300 }
     }).setOrigin(0.5);
 
-    // Botón de guest mode
-    this.createGuestButton(width, height);
+    // Modo invitado deshabilitado
+    // this.createGuestButton(width, height);
 
     // Cargar email recordado
     const savedEmail = authStorage.getRememberEmail();
