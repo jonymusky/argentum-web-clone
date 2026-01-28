@@ -1,8 +1,25 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
 
+const DEMO_LEADERBOARD = [
+  { name: 'DemoWarrior', level: 45, experience: 125000, class: 'warrior', race: 'human', kills: 150, deaths: 23, kd: '6.52', gold: 50000 },
+  { name: 'MagicMaster', level: 42, experience: 98000, class: 'mage', race: 'elf', kills: 89, deaths: 45, kd: '1.98', gold: 35000 },
+  { name: 'HolyPaladin', level: 38, experience: 72000, class: 'paladin', race: 'human', kills: 67, deaths: 12, kd: '5.58', gold: 42000 },
+  { name: 'ShadowKiller', level: 35, experience: 55000, class: 'assassin', race: 'dark_elf', kills: 230, deaths: 89, kd: '2.58', gold: 28000 },
+  { name: 'ForestDruid', level: 30, experience: 40000, class: 'druid', race: 'elf', kills: 45, deaths: 30, kd: '1.50', gold: 22000 }
+];
+
+function demoResponse(note: string) {
+  return {
+    success: true,
+    timestamp: new Date().toISOString(),
+    totalPlayers: DEMO_LEADERBOARD.length,
+    note,
+    leaderboard: DEMO_LEADERBOARD
+  };
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  // CORS headers
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
@@ -19,26 +36,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const supabaseKey = process.env.SUPABASE_SERVICE_KEY;
 
   if (!supabaseUrl || !supabaseKey) {
-    // Return demo data when database is not configured
-    return res.status(200).json({
-      success: true,
-      timestamp: new Date().toISOString(),
-      totalPlayers: 5,
-      note: 'Database not configured - showing demo data',
-      leaderboard: [
-        { name: 'DemoWarrior', level: 45, experience: 125000, class: 'warrior', race: 'human', kills: 150, deaths: 23, kd: '6.52', gold: 50000 },
-        { name: 'MagicMaster', level: 42, experience: 98000, class: 'mage', race: 'elf', kills: 89, deaths: 45, kd: '1.98', gold: 35000 },
-        { name: 'HolyPaladin', level: 38, experience: 72000, class: 'paladin', race: 'human', kills: 67, deaths: 12, kd: '5.58', gold: 42000 },
-        { name: 'ShadowKiller', level: 35, experience: 55000, class: 'assassin', race: 'dark_elf', kills: 230, deaths: 89, kd: '2.58', gold: 28000 },
-        { name: 'ForestDruid', level: 30, experience: 40000, class: 'druid', race: 'elf', kills: 45, deaths: 30, kd: '1.50', gold: 22000 }
-      ]
-    });
+    return res.status(200).json(demoResponse('Database not configured - showing demo data'));
   }
 
   try {
     const supabase = createClient(supabaseUrl, supabaseKey);
 
-    // Get top players by level and kills
     const { data: characters, error } = await supabase
       .from('characters')
       .select('name, level, experience, class, race, kills, deaths, gold, last_login')
@@ -48,11 +51,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (error) {
       console.error('Leaderboard query error:', error);
-      return res.status(500).json({ error: 'Database error' });
+      return res.status(200).json(demoResponse('Database error - showing demo data'));
     }
 
-    // Calculate K/D ratio for each player
-    const leaderboard = (characters || []).map(c => ({
+    if (!characters || characters.length === 0) {
+      return res.status(200).json(demoResponse('No players yet - showing demo data'));
+    }
+
+    const leaderboard = characters.map(c => ({
       name: c.name,
       level: c.level,
       experience: c.experience,
@@ -73,6 +79,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     });
   } catch (error) {
     console.error('Leaderboard error:', error);
-    return res.status(500).json({ error: 'Internal server error' });
+    return res.status(200).json(demoResponse('Server error - showing demo data'));
   }
 }
