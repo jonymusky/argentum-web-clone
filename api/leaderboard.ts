@@ -19,7 +19,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const supabaseKey = process.env.SUPABASE_SERVICE_KEY;
 
   if (!supabaseUrl || !supabaseKey) {
-    return res.status(503).json({ error: 'Database not configured' });
+    // Return demo data when database is not configured
+    return res.status(200).json({
+      success: true,
+      timestamp: new Date().toISOString(),
+      totalPlayers: 5,
+      note: 'Database not configured - showing demo data',
+      leaderboard: [
+        { name: 'DemoWarrior', level: 45, experience: 125000, class: 'warrior', race: 'human', kills: 150, deaths: 23, kd: '6.52', gold: 50000 },
+        { name: 'MagicMaster', level: 42, experience: 98000, class: 'mage', race: 'elf', kills: 89, deaths: 45, kd: '1.98', gold: 35000 },
+        { name: 'HolyPaladin', level: 38, experience: 72000, class: 'paladin', race: 'human', kills: 67, deaths: 12, kd: '5.58', gold: 42000 },
+        { name: 'ShadowKiller', level: 35, experience: 55000, class: 'assassin', race: 'dark_elf', kills: 230, deaths: 89, kd: '2.58', gold: 28000 },
+        { name: 'ForestDruid', level: 30, experience: 40000, class: 'druid', race: 'elf', kills: 45, deaths: 30, kd: '1.50', gold: 22000 }
+      ]
+    });
   }
 
   try {
