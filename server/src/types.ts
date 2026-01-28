@@ -132,6 +132,9 @@ export interface ServerToClientEvents {
   'player:statsUpdated': (data: PlayerStatsUpdateData) => void;
   // Meditation
   'player:meditating': (data: PlayerMeditatingData) => void;
+  // Experience & Level
+  'player:xpGained': (data: XPGainedData) => void;
+  'player:levelUp': (data: LevelUpData) => void;
 }
 
 export interface ItemPickupData {
@@ -173,6 +176,7 @@ export interface EnemyDeathData {
   enemyIndex: number;
   killerId: string;
   killerName: string;
+  experienceReward?: number; // XP to award (optional, defaults to 25)
 }
 
 export interface MeleeAttackData {
@@ -237,6 +241,19 @@ export interface JoinResponse {
   // PvP stats
   kills?: number;
   deaths?: number;
+}
+
+export interface XPGainedData {
+  amount: number;
+  totalExperience: number;
+  level: number;
+  leveledUp: boolean;
+}
+
+export interface LevelUpData {
+  playerId: string;
+  playerName: string;
+  newLevel: number;
 }
 
 export interface MoveData {

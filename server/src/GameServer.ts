@@ -865,7 +865,34 @@ export class GameServer {
     // Broadcast a otros jugadores en el mismo mapa
     socket.broadcast.emit('enemy:died', data);
 
-    gameLogger.debug(`${player.name} mató enemigo ${data.enemyIndex}`);
+    // Award experience to the player
+    const xpReward = data.experienceReward || 25; // Default 25 XP per kill
+    const leveledUp = player.addExperience(xpReward);
+
+    gameLogger.info(`${player.name} mató enemigo ${data.enemyIndex}, +${xpReward} XP (total: ${player.experience}, nivel: ${player.level})`);
+
+    // Notify player of XP gain
+    socket.emit('player:xpGained', {
+      amount: xpReward,
+      totalExperience: player.experience,
+      level: player.level,
+      leveledUp
+    });
+
+    // If leveled up, broadcast to all and save immediately
+    if (leveledUp) {
+      gameLogger.info(`¡${player.name} subió a nivel ${player.level}!`);
+
+      // Notify all players
+      this.io.emit('player:levelUp', {
+        playerId: socket.id,
+        playerName: player.name,
+        newLevel: player.level
+      });
+
+      // Save immediately on level up
+      this.savePlayerImmediately(player, 'level_up');
+    }
   }
 
   private handleMeleeAttack(socket: TypedSocket, data: MeleeAttackData): void {

@@ -425,6 +425,39 @@ export class GameScene extends Phaser.Scene {
       }
     });
 
+    // Manejar ganancia de XP
+    socketManager.onXPGained((data) => {
+      // Update local player state
+      this.playerState.exp = data.totalExperience;
+      this.playerState.level = data.level;
+
+      // Show XP gain message
+      this.events.emit('chat:message', {
+        text: `+${data.amount} XP`,
+        color: '#44ff44'
+      });
+
+      // If leveled up, play sound and show message
+      if (data.leveledUp) {
+        this.audioManager?.playActionSound('levelUp');
+        this.events.emit('chat:message', {
+          text: `¡Subiste al nivel ${data.level}!`,
+          color: '#ffd700'
+        });
+      }
+    });
+
+    // Manejar level up de otros jugadores
+    socketManager.onLevelUp((data) => {
+      // Don't show for self (already handled in onXPGained)
+      if (data.playerId !== socketManager.getPlayerId()) {
+        this.events.emit('chat:message', {
+          text: `¡${data.playerName} subió al nivel ${data.newLevel}!`,
+          color: '#ffd700'
+        });
+      }
+    });
+
     // Manejar desconexión
     socketManager.onDisconnected(() => {
       this.events.emit('chat:message', {

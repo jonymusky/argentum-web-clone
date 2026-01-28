@@ -55,6 +55,9 @@ interface SocketCallbacks {
   onPvPDeath?: (data: PvPDeathData) => void;
   // Meditation
   onPlayerMeditating?: (data: PlayerMeditatingData) => void;
+  // Experience & Level
+  onXPGained?: (data: { amount: number; totalExperience: number; level: number; leveledUp: boolean }) => void;
+  onLevelUp?: (data: { playerId: string; playerName: string; newLevel: number }) => void;
   // Reconnection
   onReconnecting?: (attempt: number, maxAttempts: number) => void;
   onReconnected?: () => void;
@@ -295,6 +298,15 @@ class SocketManager {
     // Meditation event
     this.socket.on('player:meditating', (data: PlayerMeditatingData) => {
       this.callbacks.onPlayerMeditating?.(data);
+    });
+
+    // Experience & Level events
+    this.socket.on('player:xpGained', (data: { amount: number; totalExperience: number; level: number; leveledUp: boolean }) => {
+      this.callbacks.onXPGained?.(data);
+    });
+
+    this.socket.on('player:levelUp', (data: { playerId: string; playerName: string; newLevel: number }) => {
+      this.callbacks.onLevelUp?.(data);
     });
   }
 
@@ -661,6 +673,14 @@ class SocketManager {
 
   onPlayerMeditating(callback: SocketCallbacks['onPlayerMeditating']): void {
     this.callbacks.onPlayerMeditating = callback;
+  }
+
+  onXPGained(callback: SocketCallbacks['onXPGained']): void {
+    this.callbacks.onXPGained = callback;
+  }
+
+  onLevelUp(callback: SocketCallbacks['onLevelUp']): void {
+    this.callbacks.onLevelUp = callback;
   }
 
   onReconnecting(callback: SocketCallbacks['onReconnecting']): void {

@@ -178,6 +178,24 @@ export interface ServerToClientEvents {
   'player:statsUpdated': (data: PlayerStatsUpdateData) => void;
   // Meditation
   'player:meditating': (data: PlayerMeditatingData) => void;
+  // Experience & Level
+  'player:xpGained': (data: XPGainedData) => void;
+  'player:levelUp': (data: LevelUpData) => void;
+}
+
+// ==================== XP & LEVEL DATA ====================
+
+export interface XPGainedData {
+  amount: number;
+  totalExperience: number;
+  level: number;
+  leveledUp: boolean;
+}
+
+export interface LevelUpData {
+  playerId: string;
+  playerName: string;
+  newLevel: number;
 }
 
 // ==================== DATA TYPES ====================
