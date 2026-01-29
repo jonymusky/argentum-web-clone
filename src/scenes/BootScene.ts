@@ -65,6 +65,13 @@ export class BootScene extends Phaser.Scene {
     // Cargar imágenes del Argentum
     this.load.image('grass-texture', 'assets/graficos/6000.png');
 
+    // Cargar edificios del Argentum
+    this.load.image('building-5000', 'assets/graficos/5000.png');
+    this.load.image('building-5001', 'assets/graficos/5001.png');
+
+    // TODO: Cargar fuentes animadas del Argentum when frame dimensions are properly analyzed
+    // 198.png and 200.png are 1024x1024 but need proper frame size calculation
+
     // Cargar música del Argentum (si existe)
     // Los tracks que se usan en el juego
     const musicTracks = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];

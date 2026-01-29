@@ -243,64 +243,67 @@ export class UIScene extends Phaser.Scene {
     );
     currentY += 30;
 
-    // ============ BARRAS DE ESTADO ============
-    const barWidth = 80;
-    const barHeight = 14;
-    const labelWidth = 55;
-    const leftBarX = sidebarX + labelWidth + 5;
-    const rightBarX = sidebarX + UI.SIDEBAR_WIDTH / 2 + 5;
+    // ============ BARRAS DE ESTADO (estilo medieval vertical) ============
+    const barWidth = UI.SIDEBAR_WIDTH - 70;
+    const barHeight = 12;
+    const labelWidth = 50;
+    const barX = sidebarX + labelWidth + 10;
+    const barSpacing = 18;
 
-    // Fila 1: Energía y Maná
-    this.add.text(sidebarX + 5, currentY + 2, 'Energía', {
-      fontFamily: 'Arial', fontSize: '10px', color: '#aaa'
+    // HP (Salud) - Rojo
+    this.add.text(sidebarX + 8, currentY + 1, 'Salud', {
+      fontFamily: 'Georgia', fontSize: '11px', color: '#cc9966'
     });
-    this.energyBar = new StatBar(this, {
-      x: leftBarX, y: currentY, width: barWidth, height: barHeight,
-      fillColor: COLORS.ENERGY_BAR, showText: true
+    this.hpBar = new StatBar(this, {
+      x: barX, y: currentY, width: barWidth, height: barHeight,
+      fillColor: 0xaa0000, showText: true
     });
+    currentY += barSpacing;
 
-    this.manaLabel = this.add.text(rightBarX - labelWidth, currentY + 2, 'Maná', {
-      fontFamily: 'Arial', fontSize: '10px', color: '#aaa'
+    // Mana - Azul
+    this.manaLabel = this.add.text(sidebarX + 8, currentY + 1, 'Maná', {
+      fontFamily: 'Georgia', fontSize: '11px', color: '#cc9966'
     });
     this.manaBar = new StatBar(this, {
-      x: rightBarX, y: currentY, width: barWidth, height: barHeight,
-      fillColor: COLORS.MANA_BAR, showText: true
+      x: barX, y: currentY, width: barWidth, height: barHeight,
+      fillColor: 0x0044aa, showText: true
     });
-
-    // Ocultar mana para clases sin magia
     if (!this.canUseMagic) {
       this.manaLabel.setVisible(false);
       this.manaBar.setVisible(false);
+    } else {
+      currentY += barSpacing;
     }
-    currentY += 20;
 
-    // Fila 2: Hambre y Salud
-    this.add.text(sidebarX + 5, currentY + 2, 'Hambre', {
-      fontFamily: 'Arial', fontSize: '10px', color: '#aaa'
+    // Energía - Amarillo
+    this.add.text(sidebarX + 8, currentY + 1, 'Energía', {
+      fontFamily: 'Georgia', fontSize: '11px', color: '#cc9966'
+    });
+    this.energyBar = new StatBar(this, {
+      x: barX, y: currentY, width: barWidth, height: barHeight,
+      fillColor: 0xccaa00, showText: true
+    });
+    currentY += barSpacing;
+
+    // Hambre - Verde
+    this.add.text(sidebarX + 8, currentY + 1, 'Hambre', {
+      fontFamily: 'Georgia', fontSize: '11px', color: '#cc9966'
     });
     this.hungerBar = new StatBar(this, {
-      x: leftBarX, y: currentY, width: barWidth, height: barHeight,
-      fillColor: COLORS.HUNGER_BAR, showText: true
+      x: barX, y: currentY, width: barWidth, height: barHeight,
+      fillColor: 0x228822, showText: true
     });
+    currentY += barSpacing;
 
-    this.add.text(rightBarX - labelWidth, currentY + 2, 'Salud', {
-      fontFamily: 'Arial', fontSize: '10px', color: '#aaa'
-    });
-    this.hpBar = new StatBar(this, {
-      x: rightBarX, y: currentY, width: barWidth, height: barHeight,
-      fillColor: COLORS.HP_BAR, showText: true
-    });
-    currentY += 20;
-
-    // Fila 3: Sed
-    this.add.text(sidebarX + 5, currentY + 2, 'Sed', {
-      fontFamily: 'Arial', fontSize: '10px', color: '#aaa'
+    // Sed - Celeste
+    this.add.text(sidebarX + 8, currentY + 1, 'Sed', {
+      fontFamily: 'Georgia', fontSize: '11px', color: '#cc9966'
     });
     this.thirstBar = new StatBar(this, {
-      x: leftBarX, y: currentY, width: barWidth, height: barHeight,
-      fillColor: COLORS.THIRST_BAR, showText: true
+      x: barX, y: currentY, width: barWidth, height: barHeight,
+      fillColor: 0x0088aa, showText: true
     });
-    currentY += 30;
+    currentY += 25;
 
     // ============ BOTONES DE ACCIÓN ============
     this.createActionButtons(sidebarX, currentY);

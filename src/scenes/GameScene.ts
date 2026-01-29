@@ -1200,6 +1200,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   private createFountain(x: number, y: number): void {
+    // Use procedural fountain (working version)
+    // TODO: Add Argentum sprite fountain once frame dimensions are properly analyzed
+
     // Base de piedra
     const base = this.add.ellipse(x, y, 96, 64, 0x5a5a6a);
     base.setStrokeStyle(3, 0x3a3a5a);
@@ -1291,53 +1294,107 @@ export class GameScene extends Phaser.Scene {
   }
 
   private createBuilding(x: number, y: number, name: string, color: number): void {
-    // Sombra
-    const shadow = this.add.ellipse(x, y + 35, 90, 30, 0x000000, 0.3);
-    shadow.setDepth(0);
-    this.mapObjects.push(shadow);
+    // Create a more medieval-style building with stone texture
+    const graphics = this.add.graphics();
 
-    // Estructura
-    const building = this.add.rectangle(x, y, 80, 65, color);
-    building.setStrokeStyle(2, Phaser.Display.Color.ValueToColor(color).darken(30).color);
-    building.setDepth(5);
-    this.mapObjects.push(building);
+    // Shadow
+    graphics.fillStyle(0x000000, 0.3);
+    graphics.fillEllipse(x, y + 50, 120, 40);
+
+    // Stone wall base colors
+    const stoneColor = 0x8a8a8a;
+    const stoneDark = 0x6a6a6a;
+
+    // Main building structure (stone walls)
+    graphics.fillStyle(stoneColor);
+    graphics.fillRect(x - 50, y - 40, 100, 90);
+
+    // Stone pattern (horizontal lines)
+    graphics.lineStyle(1, stoneDark);
+    for (let i = 0; i < 6; i++) {
+      graphics.lineBetween(x - 50, y - 35 + i * 15, x + 50, y - 35 + i * 15);
+    }
+    // Vertical stone lines (staggered)
+    for (let row = 0; row < 6; row++) {
+      const offset = row % 2 === 0 ? 0 : 15;
+      for (let col = 0; col < 4; col++) {
+        graphics.lineBetween(x - 35 + col * 25 + offset, y - 35 + row * 15, x - 35 + col * 25 + offset, y - 35 + (row + 1) * 15);
+      }
+    }
+
+    // Border
+    graphics.lineStyle(2, 0x4a4a4a);
+    graphics.strokeRect(x - 50, y - 40, 100, 90);
+
+    // Roof (red tiles)
+    const roofColor = 0x8a3a2a;
+    graphics.fillStyle(roofColor);
+    graphics.fillTriangle(x - 60, y - 40, x, y - 85, x + 60, y - 40);
+
+    // Roof tile pattern
+    graphics.lineStyle(1, 0x6a2a1a);
+    for (let i = 0; i < 4; i++) {
+      const ty = y - 40 - i * 12;
+      const width = 60 - i * 15;
+      graphics.lineBetween(x - width, ty, x + width, ty);
+    }
+
+    // Roof border
+    graphics.lineStyle(2, 0x5a2a1a);
+    graphics.strokeTriangle(x - 60, y - 40, x, y - 85, x + 60, y - 40);
+
+    // Door (wooden with arch)
+    graphics.fillStyle(0x4a2a1a);
+    graphics.fillRect(x - 15, y + 10, 30, 40);
+    graphics.fillStyle(0x4a2a1a);
+    graphics.fillCircle(x, y + 10, 15);
+
+    // Door details
+    graphics.lineStyle(2, 0x3a1a0a);
+    graphics.strokeRect(x - 15, y + 10, 30, 40);
+    graphics.strokeCircle(x, y + 10, 15);
+    graphics.fillStyle(0xaa8800);
+    graphics.fillCircle(x + 8, y + 30, 3); // Door handle
+
+    // Windows with arches (medieval style)
+    const windowColor = 0x2a4a6a;
+    [-25, 25].forEach(wx => {
+      graphics.fillStyle(windowColor);
+      graphics.fillRect(x + wx - 10, y - 20, 20, 25);
+      graphics.fillCircle(x + wx, y - 20, 10);
+      // Window frame
+      graphics.lineStyle(2, 0x3a3a3a);
+      graphics.strokeRect(x + wx - 10, y - 20, 20, 25);
+      graphics.strokeCircle(x + wx, y - 20, 10);
+      // Window panes
+      graphics.lineStyle(1, 0x3a3a3a);
+      graphics.lineBetween(x + wx, y - 30, x + wx, y + 5);
+      graphics.lineBetween(x + wx - 10, y - 7, x + wx + 10, y - 7);
+    });
+
+    graphics.setDepth(5);
+    this.mapObjects.push(graphics);
 
     // Colisión del edificio
-    const collider = this.add.rectangle(x, y, 85, 70);
+    const collider = this.add.rectangle(x, y + 10, 110, 80);
     this.physics.add.existing(collider, true);
     this.obstacles.add(collider);
     this.mapObjects.push(collider);
 
-    // Techo
-    const roof = this.add.triangle(x, y - 50, 0, 35, 55, -20, 110, 35, 0x8a3a2a);
-    roof.setStrokeStyle(1, 0x6a2a1a);
-    roof.setDepth(6);
-    this.mapObjects.push(roof);
+    // Cartel con estilo medieval
+    const signBg = this.add.rectangle(x, y - 100, name.length * 9 + 20, 24, 0x3a2a1a);
+    signBg.setStrokeStyle(2, 0x2a1a0a);
+    signBg.setDepth(10);
+    this.mapObjects.push(signBg);
 
-    // Puerta
-    const door = this.add.rectangle(x, y + 18, 22, 35, 0x3a2a1a);
-    door.setDepth(6);
-    this.mapObjects.push(door);
-
-    // Ventanas
-    const window1 = this.add.rectangle(x - 22, y - 8, 14, 14, 0x4a6a8a);
-    const window2 = this.add.rectangle(x + 22, y - 8, 14, 14, 0x4a6a8a);
-    [window1, window2].forEach(w => {
-      w.setStrokeStyle(1, 0x3a3a3a);
-      w.setDepth(6);
-      this.mapObjects.push(w);
-    });
-
-    // Cartel
-    const sign = this.add.text(x, y - 80, name, {
-      fontFamily: 'Arial',
-      fontSize: '12px',
-      color: '#ffffff',
-      backgroundColor: '#000000cc',
-      padding: { x: 6, y: 3 }
+    const sign = this.add.text(x, y - 100, name, {
+      fontFamily: 'Georgia, serif',
+      fontSize: '13px',
+      color: '#ffd700',
+      fontStyle: 'bold'
     });
     sign.setOrigin(0.5);
-    sign.setDepth(10);
+    sign.setDepth(11);
     this.mapObjects.push(sign);
   }
 

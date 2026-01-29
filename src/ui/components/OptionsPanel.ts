@@ -12,6 +12,7 @@ export class OptionsPanel {
   private scene: Phaser.Scene;
   private container: Phaser.GameObjects.Container;
   private visible: boolean = false;
+  private config: OptionsPanelConfig;
 
   // UI Elements
   private background!: Phaser.GameObjects.Rectangle;
@@ -19,8 +20,8 @@ export class OptionsPanel {
   private closeBtn!: Phaser.GameObjects.Container;
 
   // Sliders
-  private musicSlider!: { bg: Phaser.GameObjects.Rectangle; fill: Phaser.GameObjects.Rectangle; handle: Phaser.GameObjects.Arc };
-  private sfxSlider!: { bg: Phaser.GameObjects.Rectangle; fill: Phaser.GameObjects.Rectangle; handle: Phaser.GameObjects.Arc };
+  private musicSlider!: { bg: Phaser.GameObjects.Rectangle; fill: Phaser.GameObjects.Rectangle; handle: Phaser.GameObjects.Rectangle };
+  private sfxSlider!: { bg: Phaser.GameObjects.Rectangle; fill: Phaser.GameObjects.Rectangle; handle: Phaser.GameObjects.Rectangle };
   private musicValue: number = 0.5;
   private sfxValue: number = 0.7;
 
@@ -30,13 +31,14 @@ export class OptionsPanel {
   private musicMuted: boolean = false;
   private sfxMuted: boolean = false;
 
+  // Track if dragging
+  private draggingSlider: 'music' | 'sfx' | null = null;
+
   constructor(scene: Phaser.Scene, config: OptionsPanelConfig) {
     this.scene = scene;
+    this.config = config;
     this.container = scene.add.container(config.x, config.y);
     this.container.setDepth(1000);
-
-    // Enable drag input for sliders
-    scene.input.setDraggable([]);
 
     this.createPanel(config.width, config.height);
     this.loadSavedSettings();
@@ -111,9 +113,9 @@ export class OptionsPanel {
     });
     this.container.add(this.sfxMuteBtn);
 
-    // === MUTE ALL BUTTON ===
+    // === MUTE/UNMUTE ALL BUTTONS ===
     yOffset += 70;
-    const muteAllBtn = this.createButton(0, yOffset, 150, 35, 'Silenciar Todo', () => {
+    const muteAllBtn = this.createButton(-85, yOffset, 140, 35, 'Silenciar Todo', () => {
       this.musicMuted = true;
       this.sfxMuted = true;
       this.updateMuteButton(this.musicMuteBtn, true);
@@ -122,15 +124,18 @@ export class OptionsPanel {
     });
     this.container.add(muteAllBtn);
 
-    // Setup slider interactions
-    this.setupSliderInteraction(this.musicSlider, (value) => {
-      this.musicValue = value;
+    const unmuteAllBtn = this.createButton(85, yOffset, 140, 35, 'Activar Todo', () => {
+      this.musicMuted = false;
+      this.sfxMuted = false;
+      this.updateMuteButton(this.musicMuteBtn, false);
+      this.updateMuteButton(this.sfxMuteBtn, false);
       this.applySettings();
     });
-    this.setupSliderInteraction(this.sfxSlider, (value) => {
-      this.sfxValue = value;
-      this.applySettings();
-    });
+    this.container.add(unmuteAllBtn);
+
+    // Setup slider interactions using scene-level pointer events
+    this.setupSliderInteraction(this.musicSlider, 'music');
+    this.setupSliderInteraction(this.sfxSlider, 'sfx');
   }
 
   private createCloseButton(x: number, y: number): Phaser.GameObjects.Container {
@@ -158,61 +163,86 @@ export class OptionsPanel {
     return container;
   }
 
-  private createSlider(x: number, y: number, width: number): { bg: Phaser.GameObjects.Rectangle; fill: Phaser.GameObjects.Rectangle; handle: Phaser.GameObjects.Arc } {
-    const bg = this.scene.add.rectangle(x + width / 2, y, width, 8, 0x333333);
+  private createSlider(x: number, y: number, width: number): { bg: Phaser.GameObjects.Rectangle; fill: Phaser.GameObjects.Rectangle; handle: Phaser.GameObjects.Rectangle } {
+    const bg = this.scene.add.rectangle(x + width / 2, y, width, 10, 0x333333);
     bg.setStrokeStyle(1, 0x555555);
     this.container.add(bg);
 
-    const fill = this.scene.add.rectangle(x, y, 0, 6, 0xffd700);
+    const fill = this.scene.add.rectangle(x, y, 0, 8, 0xffd700);
     fill.setOrigin(0, 0.5);
     this.container.add(fill);
 
-    const handle = this.scene.add.circle(x, y, 10, 0xffd700);
+    // Use rectangle instead of circle for better hit area
+    const handle = this.scene.add.rectangle(x, y, 16, 20, 0xffd700);
     handle.setStrokeStyle(2, 0xaa8800);
     this.container.add(handle);
 
     return { bg, fill, handle };
   }
 
-  private setupSliderInteraction(slider: { bg: Phaser.GameObjects.Rectangle; fill: Phaser.GameObjects.Rectangle; handle: Phaser.GameObjects.Arc }, onChange: (value: number) => void): void {
+  private setupSliderInteraction(slider: { bg: Phaser.GameObjects.Rectangle; fill: Phaser.GameObjects.Rectangle; handle: Phaser.GameObjects.Rectangle }, sliderType: 'music' | 'sfx'): void {
     const bg = slider.bg;
     const fill = slider.fill;
     const handle = slider.handle;
 
-    // Make background clickable
-    bg.setInteractive({ useHandCursor: true });
+    const updateSliderVisual = (value: number) => {
+      const minX = bg.x - bg.width / 2;
+      const newX = minX + bg.width * value;
+      handle.x = newX;
+      fill.x = minX;
+      fill.width = bg.width * value;
+    };
 
-    // Make handle draggable
-    handle.setInteractive({ useHandCursor: true, draggable: true });
-    this.scene.input.setDraggable(handle);
-
-    const updateSlider = (localX: number) => {
+    const getValueFromPointer = (pointer: Phaser.Input.Pointer): number => {
+      const localX = pointer.x - this.config.x;
       const minX = bg.x - bg.width / 2;
       const maxX = bg.x + bg.width / 2;
       const clampedX = Phaser.Math.Clamp(localX, minX, maxX);
-      const value = (clampedX - minX) / bg.width;
-
-      handle.x = clampedX;
-      fill.x = minX;
-      fill.width = clampedX - minX;
-
-      onChange(value);
+      return (clampedX - minX) / bg.width;
     };
+
+    const applyValue = (value: number) => {
+      if (sliderType === 'music') {
+        this.musicValue = value;
+      } else {
+        this.sfxValue = value;
+      }
+      updateSliderVisual(value);
+      this.applySettings();
+    };
+
+    // Make background and handle clickable
+    bg.setInteractive({ useHandCursor: true });
+    handle.setInteractive({ useHandCursor: true });
 
     // Click on background to set position
     bg.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-      const localX = pointer.x - this.container.x;
-      updateSlider(localX);
+      this.draggingSlider = sliderType;
+      const value = getValueFromPointer(pointer);
+      applyValue(value);
     });
 
-    // Drag handle
-    handle.on('drag', (pointer: Phaser.Input.Pointer, dragX: number) => {
-      // dragX is already in local coordinates relative to parent
-      updateSlider(dragX);
+    // Click on handle starts drag
+    handle.on('pointerdown', () => {
+      this.draggingSlider = sliderType;
+    });
+
+    // Scene-level pointer events for dragging
+    this.scene.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
+      if (this.draggingSlider === sliderType && this.visible) {
+        const value = getValueFromPointer(pointer);
+        applyValue(value);
+      }
+    });
+
+    this.scene.input.on('pointerup', () => {
+      if (this.draggingSlider === sliderType) {
+        this.draggingSlider = null;
+      }
     });
   }
 
-  private setSliderValue(slider: { bg: Phaser.GameObjects.Rectangle; fill: Phaser.GameObjects.Rectangle; handle: Phaser.GameObjects.Arc }, value: number): void {
+  private setSliderValue(slider: { bg: Phaser.GameObjects.Rectangle; fill: Phaser.GameObjects.Rectangle; handle: Phaser.GameObjects.Rectangle }, value: number): void {
     const minX = slider.bg.x - slider.bg.width / 2;
     const newX = minX + slider.bg.width * value;
     slider.handle.x = newX;
@@ -312,6 +342,7 @@ export class OptionsPanel {
   hide(): void {
     this.visible = false;
     this.container.setVisible(false);
+    this.draggingSlider = null;
   }
 
   toggle(): void {
