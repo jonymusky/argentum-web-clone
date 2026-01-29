@@ -6,6 +6,8 @@ import { SpellGrid } from '../ui/components/SpellGrid';
 import { MiniMap } from '../ui/components/MiniMap';
 import { ChatBox } from '../ui/components/ChatBox';
 import { ActionButton } from '../ui/components/ActionButton';
+import { OptionsPanel } from '../ui/components/OptionsPanel';
+import { StatsPanel } from '../ui/components/StatsPanel';
 import { getItemDefinition, ItemDefinition } from '../config/ItemDefinitions';
 import { getStartingSpellsForClass } from '../config/SpellDefinitions';
 import { uiLogger } from '../utils/Logger';
@@ -43,6 +45,10 @@ export class UIScene extends Phaser.Scene {
   private canUseMagic: boolean = true;
   private manaLabel!: Phaser.GameObjects.Text;
   private spellsTab!: Phaser.GameObjects.Container;
+
+  // Modals/Panels
+  private optionsPanel!: OptionsPanel;
+  private statsPanel!: StatsPanel;
 
   constructor() {
     super({ key: 'UIScene' });
@@ -315,6 +321,21 @@ export class UIScene extends Phaser.Scene {
 
     // Actualizar barras con valores iniciales
     this.updateStats(this.playerStats);
+
+    // ============ MODALS/PANELS ============
+    this.optionsPanel = new OptionsPanel(this, {
+      x: GAME_CONFIG.WIDTH / 2,
+      y: GAME_CONFIG.HEIGHT / 2,
+      width: 320,
+      height: 280
+    });
+
+    this.statsPanel = new StatsPanel(this, {
+      x: GAME_CONFIG.WIDTH / 2,
+      y: GAME_CONFIG.HEIGHT / 2,
+      width: 350,
+      height: 400
+    });
   }
 
   private createTabs(sidebarX: number, y: number): void {
@@ -398,6 +419,22 @@ export class UIScene extends Phaser.Scene {
     const btnHeight = 22;
     const padding = 5;
 
+    const buttonActions: Record<string, () => void> = {
+      'Stats': () => {
+        this.statsPanel.updateStats(this.playerStats);
+        this.statsPanel.toggle();
+      },
+      'Opciones': () => {
+        this.optionsPanel.toggle();
+      },
+      'Mapa': () => this.chatBox.addSystemMessage('Mapa: No implementado aún'),
+      'Amigos': () => this.chatBox.addSystemMessage('Amigos: No implementado aún'),
+      'Grupo': () => this.chatBox.addSystemMessage('Grupo: No implementado aún'),
+      'Desafíos': () => this.chatBox.addSystemMessage('Desafíos: No implementado aún'),
+      'Clanes': () => this.chatBox.addSystemMessage('Clanes: No implementado aún'),
+      'Quests': () => this.chatBox.addSystemMessage('Quests: No implementado aún')
+    };
+
     const buttons = [
       ['Mapa', 'Amigos'],
       ['Grupo', 'Desafíos'],
@@ -413,9 +450,7 @@ export class UIScene extends Phaser.Scene {
           width: btnWidth,
           height: btnHeight,
           text: label,
-          onClick: () => {
-            this.chatBox.addSystemMessage(`${label}: No implementado aún`);
-          }
+          onClick: buttonActions[label] || (() => {})
         });
       });
     });

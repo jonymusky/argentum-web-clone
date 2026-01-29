@@ -632,6 +632,23 @@ export class AudioManager {
     return this.config.muted;
   }
 
+  // Getters for volume and mute state
+  public getMusicVolume(): number {
+    return this.config.musicVolume;
+  }
+
+  public getSFXVolume(): number {
+    return this.config.sfxVolume;
+  }
+
+  public isMusicMuted(): boolean {
+    return this.config.muted;
+  }
+
+  public isSFXMuted(): boolean {
+    return this.config.muted; // Uses same mute flag for simplicity
+  }
+
   private getEffectiveMusicVolume(): number {
     return this.config.muted ? 0 : this.config.musicVolume;
   }
