@@ -5,7 +5,8 @@ export type SpellIconType =
   'fireball' | 'lightning' | 'ice-spike' | 'heal' | 'resurrect' |
   'poison' | 'paralyze' | 'invisibility' | 'teleport' | 'apocalypse' |
   'magic-missile' | 'earth-spike' | 'tornado' | 'meteor' | 'drain-life' |
-  'shield-magic' | 'haste' | 'strength' | 'summon' | 'unknown';
+  'shield-magic' | 'haste' | 'strength' | 'summon' | 'unknown' |
+  'spark' | 'fire-storm' | 'electric-discharge' | 'cure-poison' | 'heal-major';
 
 // SVGs como strings
 const SPELL_SVGS: Record<SpellIconType, string> = {
@@ -195,31 +196,113 @@ const SPELL_SVGS: Record<SpellIconType, string> = {
   'unknown': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
     <circle cx="16" cy="16" r="12" fill="#404080" stroke="#6060A0" stroke-width="1"/>
     <text x="16" y="22" font-size="16" fill="#8080C0" text-anchor="middle" font-weight="bold">?</text>
+  </svg>`,
+
+  // === NUEVOS ICONOS ESPECÍFICOS ===
+
+  'spark': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+    <circle cx="16" cy="16" r="8" fill="#FFFF00" fill-opacity="0.3"/>
+    <path d="M16 4 L14 14 L18 12 L16 28" stroke="#FFD700" stroke-width="3" fill="none"/>
+    <path d="M16 6 L14.5 14 L17.5 12 L16 26" stroke="#FFFF00" stroke-width="1.5" fill="none"/>
+    <circle cx="16" cy="16" r="3" fill="#FFFFAA"/>
+    <circle cx="12" cy="10" r="1.5" fill="#FFD700"/>
+    <circle cx="20" cy="22" r="1.5" fill="#FFD700"/>
+  </svg>`,
+
+  'fire-storm': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+    <circle cx="16" cy="16" r="12" fill="#FF4400" fill-opacity="0.2"/>
+    <path d="M8 4 L10 12 L6 10 L8 18" stroke="#FF6600" stroke-width="2" fill="none"/>
+    <path d="M16 2 L18 10 L14 8 L16 16" stroke="#FF4400" stroke-width="2" fill="none"/>
+    <path d="M24 4 L26 12 L22 10 L24 18" stroke="#FF6600" stroke-width="2" fill="none"/>
+    <path d="M12 10 L14 18 L10 16 L12 24" stroke="#FF8800" stroke-width="2" fill="none"/>
+    <path d="M20 10 L22 18 L18 16 L20 24" stroke="#FF8800" stroke-width="2" fill="none"/>
+    <ellipse cx="16" cy="28" rx="10" ry="3" fill="#FF4400" fill-opacity="0.5"/>
+    <circle cx="10" cy="14" r="2" fill="#FFFF00"/>
+    <circle cx="16" cy="10" r="2" fill="#FFFF00"/>
+    <circle cx="22" cy="14" r="2" fill="#FFFF00"/>
+  </svg>`,
+
+  'electric-discharge': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+    <circle cx="16" cy="16" r="12" fill="#FFFF00" fill-opacity="0.2"/>
+    <circle cx="16" cy="16" r="8" fill="#FFD700" fill-opacity="0.3"/>
+    <path d="M16 4 L12 14 L20 14 L8 28" stroke="#FFD700" stroke-width="2" fill="none"/>
+    <path d="M16 4 L20 14 L12 14 L24 28" stroke="#FFD700" stroke-width="2" fill="none"/>
+    <circle cx="16" cy="16" r="4" fill="#FFFF00"/>
+    <circle cx="16" cy="16" r="2" fill="#FFFFAA"/>
+    <circle cx="8" cy="12" r="1" fill="#FFD700"/>
+    <circle cx="24" cy="12" r="1" fill="#FFD700"/>
+    <circle cx="8" cy="20" r="1" fill="#FFD700"/>
+    <circle cx="24" cy="20" r="1" fill="#FFD700"/>
+  </svg>`,
+
+  'cure-poison': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+    <circle cx="16" cy="16" r="12" fill="#00FF00" fill-opacity="0.2"/>
+    <path d="M16 4 L16 28" stroke="#32CD32" stroke-width="4"/>
+    <path d="M4 16 L28 16" stroke="#32CD32" stroke-width="4"/>
+    <path d="M16 6 L16 26" stroke="#90EE90" stroke-width="2"/>
+    <path d="M6 16 L26 16" stroke="#90EE90" stroke-width="2"/>
+    <circle cx="16" cy="16" r="4" fill="#228B22"/>
+    <circle cx="16" cy="16" r="2" fill="#ADFF2F"/>
+    <circle cx="8" cy="8" r="2" fill="#32CD32" fill-opacity="0.6"/>
+    <circle cx="24" cy="8" r="2" fill="#32CD32" fill-opacity="0.6"/>
+    <circle cx="8" cy="24" r="2" fill="#32CD32" fill-opacity="0.6"/>
+    <circle cx="24" cy="24" r="2" fill="#32CD32" fill-opacity="0.6"/>
+  </svg>`,
+
+  'heal-major': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+    <circle cx="16" cy="16" r="14" fill="#228B22" fill-opacity="0.3"/>
+    <circle cx="16" cy="16" r="10" fill="#32CD32" fill-opacity="0.2"/>
+    <path d="M16 2 L16 30" stroke="#32CD32" stroke-width="8"/>
+    <path d="M2 16 L30 16" stroke="#32CD32" stroke-width="8"/>
+    <path d="M16 4 L16 28" stroke="#90EE90" stroke-width="4"/>
+    <path d="M4 16 L28 16" stroke="#90EE90" stroke-width="4"/>
+    <circle cx="16" cy="16" r="4" fill="#ADFF2F"/>
+    <circle cx="16" cy="16" r="2" fill="#FFFFFF"/>
+    <circle cx="6" cy="6" r="1.5" fill="#90EE90"/>
+    <circle cx="26" cy="6" r="1.5" fill="#90EE90"/>
+    <circle cx="6" cy="26" r="1.5" fill="#90EE90"/>
+    <circle cx="26" cy="26" r="1.5" fill="#90EE90"/>
   </svg>`
 };
 
-// Mapeo de spell ID a ícono
+// Mapeo de spell ID a ícono - debe coincidir con SpellDefinitions.ts
 export function getSpellIconType(spellId: number): SpellIconType {
   switch (spellId) {
-    case 1: return 'magic-missile';
-    case 2: return 'heal';
-    case 3: return 'fireball';
-    case 4: return 'lightning';
-    case 5: return 'poison';
-    case 6: return 'paralyze';
-    case 7: return 'resurrect';
-    case 8: return 'invisibility';
-    case 9: return 'ice-spike';
-    case 10: return 'earth-spike';
-    case 11: return 'tornado';
-    case 12: return 'drain-life';
-    case 13: return 'shield-magic';
-    case 14: return 'haste';
-    case 15: return 'strength';
-    case 16: return 'teleport';
-    case 17: return 'meteor';
-    case 18: return 'summon';
-    case 19: return 'apocalypse';
+    // === HECHIZOS DE CURACIÓN ===
+    case 1: return 'heal';              // Curar Heridas Leves
+    case 2: return 'heal-major';        // Curar Heridas Graves (icono más grande)
+    case 3: return 'cure-poison';       // Curar Veneno (icono de naturaleza curativa)
+
+    // === HECHIZOS DE DAÑO ARCANO ===
+    case 4: return 'magic-missile';     // Dardo Mágico
+
+    // === HECHIZOS ELÉCTRICOS ===
+    case 5: return 'lightning';         // Flecha Eléctrica
+    case 7: return 'electric-discharge'; // Descarga Eléctrica (área)
+    case 20: return 'spark';            // Chispa (básico)
+
+    // === HECHIZOS DE FUEGO ===
+    case 6: return 'fire-storm';        // Tormenta de Fuego (lluvia de fuego)
+    case 30: return 'fireball';         // Bola de Fuego
+
+    // === HECHIZOS DE CONTROL ===
+    case 8: return 'paralyze';          // Paralizar
+    case 9: return 'ice-spike';         // Inmovilizar (freeze)
+
+    // === HECHIZOS DE UTILIDAD ===
+    case 10: return 'invisibility';     // Invisibilidad
+
+    // === HECHIZOS DE INVOCACIÓN ===
+    case 11: return 'summon';           // Invocar Elemental
+
+    // === HECHIZOS DE ALTO NIVEL ===
+    case 12: return 'apocalypse';       // Apocalipsis
+    case 13: return 'resurrect';        // Resucitar
+
+    // === HECHIZOS DE HIELO ===
+    case 40: return 'ice-spike';        // Rayo de Escarcha
+
+    // Fallback
     default: return 'unknown';
   }
 }
