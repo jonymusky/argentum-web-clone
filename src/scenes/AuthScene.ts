@@ -17,7 +17,9 @@ export class AuthScene extends Phaser.Scene {
   private submitButton!: Phaser.GameObjects.Container;
   private tabButtons: { login: Phaser.GameObjects.Container; register: Phaser.GameObjects.Container } | null = null;
   private formContainer!: HTMLDivElement;
+  private loadingOverlay: HTMLDivElement | null = null;
   private isSubmitting = false;
+  private isRestoringSession = false;
   private audioManager: AudioManager | null = null;
 
   constructor() {
@@ -398,7 +400,8 @@ export class AuthScene extends Phaser.Scene {
 
   private async checkExistingSession(): Promise<void> {
     if (socketManager.restoreSession()) {
-      this.showStatus('Restaurando sesión...', '#ffcc00');
+      this.isRestoringSession = true;
+      this.showLoadingOverlay('Restaurando sesión...');
 
       try {
         if (!socketManager.isConnected()) {
@@ -409,17 +412,87 @@ export class AuthScene extends Phaser.Scene {
         const characters = await socketManager.getCharacterList();
 
         if (Array.isArray(characters)) {
+          // Guardar personajes en registry para CharacterSelectScene
+          this.registry.set('characters', characters);
+
           // Sesión válida, ir a selección de personajes
+          this.hideLoadingOverlay();
           this.cleanup();
           this.scene.start('CharacterSelectScene');
           return;
         }
-      } catch {
+      } catch (error) {
+        authLogger.warn('Error restaurando sesión:', error);
         // Sesión inválida, limpiar y continuar
         authStorage.clearAuth();
       }
 
+      this.hideLoadingOverlay();
+      this.isRestoringSession = false;
       this.clearError();
+    }
+  }
+
+  private showLoadingOverlay(message: string): void {
+    // Crear overlay que bloquea toda interacción
+    this.loadingOverlay = document.createElement('div');
+    this.loadingOverlay.style.cssText = `
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      background: rgba(0, 0, 0, 0.8);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      z-index: 9999;
+    `;
+
+    // Spinner
+    const spinner = document.createElement('div');
+    spinner.style.cssText = `
+      width: 50px;
+      height: 50px;
+      border: 4px solid #333;
+      border-top: 4px solid #ffd700;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+      margin-bottom: 20px;
+    `;
+
+    // Añadir animación CSS si no existe
+    if (!document.getElementById('loading-spinner-style')) {
+      const style = document.createElement('style');
+      style.id = 'loading-spinner-style';
+      style.textContent = `
+        @keyframes spin {
+          0% { transform: rotate(0deg); }
+          100% { transform: rotate(360deg); }
+        }
+      `;
+      document.head.appendChild(style);
+    }
+
+    // Mensaje
+    const text = document.createElement('div');
+    text.textContent = message;
+    text.style.cssText = `
+      color: #ffd700;
+      font-size: 18px;
+      font-family: Georgia, serif;
+    `;
+
+    this.loadingOverlay.appendChild(spinner);
+    this.loadingOverlay.appendChild(text);
+    document.body.appendChild(this.loadingOverlay);
+  }
+
+  private hideLoadingOverlay(): void {
+    if (this.loadingOverlay && this.loadingOverlay.parentNode) {
+      this.loadingOverlay.parentNode.removeChild(this.loadingOverlay);
+      this.loadingOverlay = null;
     }
   }
 
@@ -529,6 +602,7 @@ export class AuthScene extends Phaser.Scene {
     if (this.formContainer && this.formContainer.parentNode) {
       this.formContainer.parentNode.removeChild(this.formContainer);
     }
+    this.hideLoadingOverlay();
   }
 
   shutdown(): void {

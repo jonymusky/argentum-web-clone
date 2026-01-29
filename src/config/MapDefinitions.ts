@@ -39,6 +39,20 @@ export interface EnemyData {
   drops?: { itemId: number; chance: number; minQty: number; maxQty: number }[];
 }
 
+/** Datos de guardia de ciudad - solo ataca criminales */
+export interface GuardData {
+  x: number;
+  y: number;
+  name: string;
+  hp: number;
+  minDamage: number;
+  maxDamage: number;
+  attackCooldown?: number;
+  aggroRange?: number;
+  attackRange?: number;
+  dialog: string;
+}
+
 export interface DecorationData {
   type: 'tree' | 'fountain' | 'building' | 'rock' | 'chest' | 'sign';
   x: number;
@@ -65,6 +79,7 @@ export interface MapDefinition {
   paths: PathRange[];
   npcs: NPCData[];
   enemies: EnemyData[];
+  guards?: GuardData[];  // Guardias que atacan criminales
   decorations: DecorationData[];
   items: ItemSpawn[];
   waterBorderWidth: number;
@@ -117,6 +132,12 @@ export const MAP_DEFINITIONS: Record<number, MapDefinition> = {
       { x: 36, y: 34, name: 'Esqueleto', hp: 50, exp: 25, gold: 10, minDamage: 8, maxDamage: 15 },
       { x: 44, y: 6, name: 'Bandido', hp: 40, exp: 20, gold: 15, minDamage: 7, maxDamage: 14, drops: [{ itemId: 101, chance: 0.1, minQty: 1, maxQty: 1 }] },
       { x: 45, y: 20, name: 'Goblin', hp: 35, exp: 18, gold: 8, minDamage: 6, maxDamage: 12 }
+    ],
+    guards: [
+      { x: 14, y: 5, name: 'Guardia Real', hp: 500, minDamage: 30, maxDamage: 50, aggroRange: 150, dialog: '¡Alto, criminal!' },
+      { x: 18, y: 5, name: 'Guardia Real', hp: 500, minDamage: 30, maxDamage: 50, aggroRange: 150, dialog: '¡Alto, criminal!' },
+      { x: 5, y: 15, name: 'Guardia Real', hp: 500, minDamage: 30, maxDamage: 50, aggroRange: 150, dialog: '¡Alto, criminal!' },
+      { x: 30, y: 15, name: 'Guardia Real', hp: 500, minDamage: 30, maxDamage: 50, aggroRange: 150, dialog: '¡Alto, criminal!' }
     ],
     items: [
       { itemId: 1, x: 12, y: 12, quantity: 3, respawnTime: 60000 },
@@ -464,7 +485,9 @@ export const MAP_DEFINITIONS: Record<number, MapDefinition> = {
     decorations: [
       { type: 'rock', x: 5, y: 8 }, { type: 'rock', x: 40, y: 10 },
       { type: 'rock', x: 8, y: 28 }, { type: 'rock', x: 38, y: 28 },
-      { type: 'building', x: 22, y: 4, name: 'Entrada Mazmorra', color: 0x2a2a3a }
+      { type: 'building', x: 22, y: 4, name: 'Entrada Mazmorra', color: 0x2a2a3a },
+      { type: 'chest', x: 12, y: 20 },
+      { type: 'chest', x: 35, y: 18 }
     ]
   },
 
@@ -745,7 +768,10 @@ export const MAP_DEFINITIONS: Record<number, MapDefinition> = {
     ],
     decorations: [
       { type: 'rock', x: 5, y: 5 }, { type: 'rock', x: 35, y: 5 },
-      { type: 'rock', x: 5, y: 28 }, { type: 'rock', x: 35, y: 28 }
+      { type: 'rock', x: 5, y: 28 }, { type: 'rock', x: 35, y: 28 },
+      { type: 'chest', x: 10, y: 10 },
+      { type: 'chest', x: 30, y: 25 },
+      { type: 'chest', x: 18, y: 18 }
     ]
   },
 
@@ -898,7 +924,9 @@ export const MAP_DEFINITIONS: Record<number, MapDefinition> = {
       { type: 'rock', x: 5, y: 8 }, { type: 'rock', x: 45, y: 8 },
       { type: 'rock', x: 8, y: 20 }, { type: 'rock', x: 45, y: 25 },
       { type: 'rock', x: 10, y: 35 }, { type: 'rock', x: 42, y: 35 },
-      { type: 'chest', x: 28, y: 35 }
+      { type: 'chest', x: 28, y: 35 },
+      { type: 'chest', x: 15, y: 12 },
+      { type: 'chest', x: 40, y: 30 }
     ]
   },
 

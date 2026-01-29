@@ -21,9 +21,9 @@ export const GAME_CONSTANTS = {
 
   // Regeneración
   HP_REGEN_INTERVAL: 5000,       // Cada 5 segundos
-  MANA_REGEN_INTERVAL: 3000,     // Cada 3 segundos
+  MANA_REGEN_INTERVAL: 10000,    // Cada 10 segundos (antes 3)
   BASE_HP_REGEN: 2,              // HP base por tick
-  BASE_MANA_REGEN: 5,            // Mana base por tick
+  BASE_MANA_REGEN: 1,            // Mana base por tick (antes 5) - meditar da +2/seg
   CONSTITUTION_HP_BONUS: 0.3,    // Bonus HP por constitución
   INTELLIGENCE_MANA_BONUS: 0.5,  // Bonus mana por inteligencia
   COMBAT_REGEN_DELAY: 10000,     // 10 segundos sin combate para regenerar

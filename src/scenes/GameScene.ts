@@ -7,6 +7,7 @@ import {
   findExitAtPosition,
   NPCData,
   EnemyData,
+  GuardData,
   DecorationData
 } from '../config/MapDefinitions';
 import { ItemSpawn, getItemDefinition, getItemColor, ItemDefinition } from '../config/ItemDefinitions';
@@ -50,6 +51,8 @@ interface Entity {
   hp: number;
   maxHp: number;
   isEnemy: boolean;
+  isGuard?: boolean;  // Guardia que solo ataca criminales
+  dialog?: string;    // Diálogo del guardia
   direction: Direction;
   hpBar?: Phaser.GameObjects.Graphics;
   // Enemy AI properties
@@ -142,6 +145,16 @@ export class GameScene extends Phaser.Scene {
   private pickupKey!: Phaser.Input.Keyboard.Key;
   private talkKey!: Phaser.Input.Keyboard.Key;
 
+  // Sistema de cofres
+  private worldChests: {
+    sprite: Phaser.GameObjects.Container;
+    x: number;
+    y: number;
+    isOpen: boolean;
+    respawnTime: number;
+    respawnTimer?: Phaser.Time.TimerEvent;
+  }[] = [];
+
   // Sistema de colisiones
   private obstacles!: Phaser.Physics.Arcade.StaticGroup;
   private enemyGroup!: Phaser.Physics.Arcade.Group;
@@ -154,12 +167,30 @@ export class GameScene extends Phaser.Scene {
   // Jugadores remotos (multijugador)
   private remotePlayers: Map<string, RemotePlayer> = new Map();
   private playerName = 'Aventurero';
+  private isPlayerCriminal = false;  // Estado criminal del jugador local
 
   // Sistema de audio
   private audioManager: AudioManager | null = null;
 
   // Reconnection overlay
   private reconnectOverlay: Phaser.GameObjects.Container | null = null;
+
+  // Sistema de meditación
+  private meditateKey!: Phaser.Input.Keyboard.Key;
+  private isMeditating = false;
+  private meditationAura: Phaser.GameObjects.Graphics | null = null;
+  private meditationTimer = 0;
+  private readonly MEDITATION_MANA_REGEN = 2; // Mana por segundo mientras medita
+
+  // Sistema de clima
+  private weatherParticles: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
+  private currentWeather: 'none' | 'rain' | 'snow' = 'none';
+  private weatherOverlay: Phaser.GameObjects.Rectangle | null = null;
+
+  // Sistema de día/noche
+  private dayNightOverlay: Phaser.GameObjects.Rectangle | null = null;
+  private gameTime = 12; // Hora del juego (0-24)
+  private readonly DAY_CYCLE_SPEED = 0.001; // Velocidad del ciclo (1 = 1 hora por segundo real)
 
   constructor() {
     super({ key: 'GameScene' });
@@ -256,6 +287,9 @@ export class GameScene extends Phaser.Scene {
     // Exponer test seam
     this.setupTestSeam();
 
+    // Inicializar ciclo día/noche
+    this.initDayNightCycle();
+
     // Emitir posición y stats iniciales
     this.events.emit('player:position', { x: this.player.x, y: this.player.y });
     this.emitStats();
@@ -280,7 +314,7 @@ export class GameScene extends Phaser.Scene {
         color: '#00ff00'
       });
       this.events.emit('chat:message', {
-        text: 'G recoger, T hablar, SPACE atacar, E hechizo.',
+        text: 'G recoger, T hablar, SPACE atacar, E hechizo, M meditar.',
         color: '#00ff00'
       });
       this.events.emit('chat:message', {
@@ -953,6 +987,14 @@ export class GameScene extends Phaser.Scene {
     // Crear enemigos
     this.createEnemiesFromDefinition(mapDef.enemies);
 
+    // Crear guardias (solo atacan criminales)
+    if (mapDef.guards) {
+      this.createGuardsFromDefinition(mapDef.guards);
+    }
+
+    // Actualizar clima del mapa
+    this.updateWeather();
+
     // Crear items del mapa
     this.createItemsFromDefinition(mapDef.items || []);
 
@@ -1016,6 +1058,20 @@ export class GameScene extends Phaser.Scene {
       }
     });
     this.worldItems = [];
+
+    // Limpiar cofres
+    this.worldChests.forEach(chest => {
+      if (chest.sprite && chest.sprite.active) {
+        chest.sprite.destroy();
+      }
+      if (chest.respawnTimer) {
+        chest.respawnTimer.destroy();
+      }
+    });
+    this.worldChests = [];
+
+    // Limpiar clima
+    this.clearWeather();
 
     // Limpiar grupos de física
     this.obstacles.clear(true, true);
@@ -1232,6 +1288,9 @@ export class GameScene extends Phaser.Scene {
           if (dec.name && dec.color !== undefined) {
             this.createBuilding(worldX, worldY, dec.name, dec.color);
           }
+          break;
+        case 'chest':
+          this.createChest(worldX, worldY);
           break;
       }
     });
@@ -1479,6 +1538,162 @@ export class GameScene extends Phaser.Scene {
     this.mapObjects.push(sign);
   }
 
+  private createChest(x: number, y: number): void {
+    const container = this.add.container(x, y);
+
+    // Base del cofre (cuerpo)
+    const body = this.add.rectangle(0, 0, 28, 20, 0x6a4a2a);
+    body.setStrokeStyle(2, 0x3a2a1a);
+
+    // Tapa del cofre
+    const lid = this.add.rectangle(0, -12, 30, 10, 0x8a5a3a);
+    lid.setStrokeStyle(2, 0x4a3a2a);
+
+    // Cerradura dorada
+    const lock = this.add.rectangle(0, -2, 6, 8, 0xffd700);
+    lock.setStrokeStyle(1, 0xaa8800);
+
+    // Bandas metálicas
+    const band1 = this.add.rectangle(-8, 0, 4, 20, 0x555555);
+    const band2 = this.add.rectangle(8, 0, 4, 20, 0x555555);
+
+    container.add([body, lid, lock, band1, band2]);
+    container.setDepth(5);
+
+    // Hacer interactivo
+    const hitArea = this.add.rectangle(0, 0, 32, 28);
+    hitArea.setAlpha(0.001);
+    container.add(hitArea);
+
+    hitArea.setInteractive({ useHandCursor: true });
+
+    // Añadir a physics para colisión
+    this.physics.add.existing(container, true);
+    const physBody = container.body as Phaser.Physics.Arcade.StaticBody;
+    physBody.setSize(28, 24);
+    physBody.setOffset(-14, -12);
+
+    // Guardar en lista de cofres
+    const chestData = {
+      sprite: container,
+      x,
+      y,
+      isOpen: false,
+      respawnTime: 120000 // 2 minutos
+    };
+    this.worldChests.push(chestData);
+
+    // Interacción al hacer click
+    hitArea.on('pointerdown', () => {
+      this.interactWithChest(chestData);
+    });
+
+    this.mapObjects.push(container);
+  }
+
+  private interactWithChest(chest: typeof this.worldChests[0]): void {
+    const dist = Phaser.Math.Distance.Between(this.player.x, this.player.y, chest.x, chest.y);
+
+    if (dist > 60) {
+      this.events.emit('chat:message', {
+        text: 'Estás muy lejos del cofre.',
+        color: '#ff8800'
+      });
+      return;
+    }
+
+    if (chest.isOpen) {
+      this.events.emit('chat:message', {
+        text: 'El cofre está vacío.',
+        color: '#888888'
+      });
+      return;
+    }
+
+    // Abrir el cofre
+    chest.isOpen = true;
+
+    // Animación de apertura - rotar tapa
+    const lid = chest.sprite.list[1] as Phaser.GameObjects.Rectangle;
+    this.tweens.add({
+      targets: lid,
+      y: -18,
+      angle: -45,
+      duration: 300,
+      ease: 'Power2'
+    });
+
+    // Cambiar color para mostrar que está abierto
+    const body = chest.sprite.list[0] as Phaser.GameObjects.Rectangle;
+    body.setFillStyle(0x4a3a2a);
+
+    // Generar loot aleatorio
+    const goldAmount = Math.floor(Math.random() * 30) + 10;
+    const expAmount = Math.floor(Math.random() * 20) + 5;
+
+    this.playerState.gold += goldAmount;
+    this.playerState.exp += expAmount;
+
+    // Sonido de cofre
+    this.audioManager?.playSFX('hit');
+
+    // Mensaje de loot
+    this.events.emit('chat:message', {
+      text: `¡Encontraste ${goldAmount} oro y ${expAmount} experiencia!`,
+      color: '#ffd700'
+    });
+
+    // Verificar level up
+    if (this.playerState.level < MAX_LEVEL) {
+      const expToLevel = getXpForLevel(this.playerState.level + 1);
+      if (this.playerState.exp >= expToLevel) {
+        this.playerState.exp -= expToLevel;
+        this.playerState.level++;
+
+        const playerClass = this.registry.get('playerClass') || 'warrior';
+        const rewards = getLevelUpRewards(this.playerState.level, playerClass);
+
+        this.playerState.maxHp += rewards.hpBonus;
+        this.playerState.hp = this.playerState.maxHp;
+        this.playerState.maxMana += rewards.manaBonus;
+        this.playerState.mana = this.playerState.maxMana;
+
+        this.audioManager?.playActionSound('levelUp');
+        this.showLevelUpNotification(this.playerState.level, rewards.hpBonus, rewards.manaBonus);
+
+        this.events.emit('chat:message', {
+          text: `¡Subiste al nivel ${this.playerState.level}!`,
+          color: '#ffd700'
+        });
+      }
+    }
+
+    this.emitStats();
+
+    // Timer para respawn
+    chest.respawnTimer = this.time.delayedCall(chest.respawnTime, () => {
+      this.respawnChest(chest);
+    });
+  }
+
+  private respawnChest(chest: typeof this.worldChests[0]): void {
+    chest.isOpen = false;
+
+    // Restaurar apariencia
+    const lid = chest.sprite.list[1] as Phaser.GameObjects.Rectangle;
+    const body = chest.sprite.list[0] as Phaser.GameObjects.Rectangle;
+
+    this.tweens.add({
+      targets: lid,
+      y: -12,
+      angle: 0,
+      duration: 200,
+      ease: 'Power2'
+    });
+
+    body.setFillStyle(0x6a4a2a);
+  }
+
   private createNPCsFromDefinition(npcDataList: NPCData[]): void {
     npcDataList.forEach(data => {
       const npcX = data.x * this.TILE_SIZE;
@@ -1650,6 +1865,64 @@ export class GameScene extends Phaser.Scene {
         originalX: enemyX,
         originalY: enemyY,
         soundType
+      });
+    });
+  }
+
+  private createGuardsFromDefinition(guardDataList: GuardData[]): void {
+    guardDataList.forEach((data) => {
+      const guardX = data.x * this.TILE_SIZE;
+      const guardY = data.y * this.TILE_SIZE;
+
+      // Crear sprite de guardia (usar un placeholder por ahora)
+      const sprite = this.add.sprite(guardX, guardY, 'player-sprite');
+      sprite.setScale(1.5);
+      sprite.setDepth(10);
+      sprite.setTint(0x4444ff); // Tinte azul para identificar guardias
+
+      // Añadir física al guardia
+      this.physics.add.existing(sprite);
+      const body = sprite.body as Phaser.Physics.Arcade.Body;
+      body.setSize(24, 24);
+      body.setCollideWorldBounds(true);
+      body.setImmovable(true); // Los guardias no se mueven al ser empujados
+
+      // Nombre del guardia (azul) - estilo medieval
+      const nameText = this.add.text(guardX, guardY - 40, data.name, {
+        fontFamily: 'Georgia, serif',
+        fontSize: '10px',
+        color: '#4488ff',
+        stroke: '#000000',
+        strokeThickness: 3
+      });
+      nameText.setOrigin(0.5);
+      nameText.setDepth(11);
+
+      // Barra de vida del guardia
+      const hpBar = this.add.graphics();
+      this.updateEnemyHpBar(hpBar, guardX, guardY, data.hp, data.hp);
+      hpBar.setDepth(12);
+
+      this.entities.push({
+        sprite,
+        nameText,
+        name: data.name,
+        hp: data.hp,
+        maxHp: data.hp,
+        isEnemy: false,  // No es un enemigo normal
+        isGuard: true,   // Es un guardia
+        dialog: data.dialog,
+        direction: 'south',
+        hpBar,
+        minDamage: data.minDamage,
+        maxDamage: data.maxDamage,
+        attackRange: data.attackRange ?? 45,
+        aggroRange: data.aggroRange ?? 150,
+        speed: 100,
+        attackCooldown: data.attackCooldown ?? 1000,
+        lastAttackTime: 0,
+        originalX: guardX,
+        originalY: guardY
       });
     });
   }
@@ -2268,6 +2541,9 @@ export class GameScene extends Phaser.Scene {
     // Tecla para hablar con NPCs
     this.talkKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.T);
 
+    // Tecla para meditar
+    this.meditateKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.M);
+
     // Click para atacar o lanzar hechizo
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       if (pointer.leftButtonDown()) {
@@ -2357,6 +2633,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   update(time: number, delta: number): void {
+    this.handleMeditation(delta);
     this.handleMovement(delta);
     this.updateAnimation(delta);
     this.updatePlayerNamePosition();
@@ -2368,6 +2645,331 @@ export class GameScene extends Phaser.Scene {
     this.checkNPCInteraction();
     this.updateEnemyAI(time);
     this.updateRemotePlayers();
+    this.updateDayNightCycle(delta);
+  }
+
+  private handleMeditation(delta: number): void {
+    // Toggle meditación con tecla M
+    if (Phaser.Input.Keyboard.JustDown(this.meditateKey)) {
+      if (this.isMeditating) {
+        this.stopMeditation();
+      } else {
+        this.startMeditation();
+      }
+    }
+
+    // Si está meditando, regenerar maná
+    if (this.isMeditating) {
+      this.meditationTimer += delta;
+
+      // Regenerar maná cada segundo
+      if (this.meditationTimer >= 1000) {
+        this.meditationTimer -= 1000;
+        const newMana = Math.min(this.playerState.mana + this.MEDITATION_MANA_REGEN, this.playerState.maxMana);
+        if (newMana > this.playerState.mana) {
+          this.playerState.mana = newMana;
+          this.emitStats();
+        }
+      }
+
+      // Actualizar posición del aura
+      if (this.meditationAura) {
+        this.meditationAura.setPosition(this.player.x, this.player.y);
+        this.updateMeditationAura();
+      }
+    }
+  }
+
+  private startMeditation(): void {
+    if (this.playerState.mana >= this.playerState.maxMana) {
+      this.events.emit('chat:message', {
+        text: 'Ya tienes el maná al máximo',
+        color: '#888888'
+      });
+      return;
+    }
+
+    this.isMeditating = true;
+    this.meditationTimer = 0;
+
+    // Crear aura de meditación
+    this.meditationAura = this.add.graphics();
+    this.meditationAura.setDepth(50); // Debajo de UI pero visible
+    this.updateMeditationAura();
+
+    this.events.emit('chat:message', {
+      text: 'Comenzaste a meditar... (+2 maná/seg)',
+      color: '#aa44ff'
+    });
+
+    // Reproducir sonido de meditación
+    this.audioManager?.playSFX('spell');
+  }
+
+  private stopMeditation(): void {
+    this.isMeditating = false;
+    this.meditationTimer = 0;
+
+    // Destruir aura
+    if (this.meditationAura) {
+      this.meditationAura.destroy();
+      this.meditationAura = null;
+    }
+
+    this.events.emit('chat:message', {
+      text: 'Dejaste de meditar',
+      color: '#888888'
+    });
+  }
+
+  private updateMeditationAura(): void {
+    if (!this.meditationAura) return;
+
+    this.meditationAura.clear();
+
+    // Efecto pulsante basado en el tiempo
+    const pulse = Math.sin(Date.now() / 300) * 0.3 + 0.7;
+    const baseRadius = 40;
+    const outerRadius = baseRadius + Math.sin(Date.now() / 500) * 8;
+
+    // Círculo exterior brillante (más visible)
+    this.meditationAura.fillStyle(0x6622ff, 0.25 * pulse);
+    this.meditationAura.fillCircle(0, 0, outerRadius);
+
+    // Círculo medio
+    this.meditationAura.fillStyle(0x8844ff, 0.35 * pulse);
+    this.meditationAura.fillCircle(0, 0, baseRadius * 0.7);
+
+    // Círculo interior más brillante
+    this.meditationAura.fillStyle(0xaa66ff, 0.45 * pulse);
+    this.meditationAura.fillCircle(0, 0, baseRadius * 0.4);
+
+    // Anillo exterior (más grueso y visible)
+    this.meditationAura.lineStyle(3, 0xaa44ff, 0.7 * pulse);
+    this.meditationAura.strokeCircle(0, 0, outerRadius);
+
+    // Partículas de energía (puntos brillantes)
+    const numParticles = 6;
+    for (let i = 0; i < numParticles; i++) {
+      const angle = (Date.now() / 1000 + i * (Math.PI * 2 / numParticles)) % (Math.PI * 2);
+      const particleX = Math.cos(angle) * (baseRadius * 0.85);
+      const particleY = Math.sin(angle) * (baseRadius * 0.85);
+      this.meditationAura.fillStyle(0xffffff, 0.6 * pulse);
+      this.meditationAura.fillCircle(particleX, particleY, 3);
+    }
+  }
+
+  // ============= SISTEMA DE CLIMA =============
+
+  private updateWeather(): void {
+    // Determinar clima basado en el mapa
+    const mapWeather = this.getMapWeather(this.currentMapId);
+
+    if (mapWeather !== this.currentWeather) {
+      this.setWeather(mapWeather);
+    }
+  }
+
+  private getMapWeather(mapId: number): 'none' | 'rain' | 'snow' {
+    // Mapas con nieve
+    if ([12].includes(mapId)) return 'snow'; // Pico Nevado
+
+    // Mapas con lluvia (bosques, pantanos)
+    if ([5, 11].includes(mapId)) return 'rain'; // Pantano, Ciénaga
+
+    // El resto sin clima especial
+    return 'none';
+  }
+
+  private setWeather(weather: 'none' | 'rain' | 'snow'): void {
+    // Limpiar clima anterior
+    this.clearWeather();
+    this.currentWeather = weather;
+
+    if (weather === 'none') return;
+
+    // Crear overlay de oscurecimiento para lluvia/nieve
+    this.weatherOverlay = this.add.rectangle(
+      this.cameras.main.scrollX + this.cameras.main.width / 2,
+      this.cameras.main.scrollY + this.cameras.main.height / 2,
+      this.cameras.main.width * 2,
+      this.cameras.main.height * 2,
+      weather === 'rain' ? 0x334455 : 0xccccff,
+      weather === 'rain' ? 0.15 : 0.1
+    );
+    this.weatherOverlay.setScrollFactor(0);
+    this.weatherOverlay.setDepth(900);
+
+    // Crear partículas
+    if (weather === 'rain') {
+      this.createRainParticles();
+    } else if (weather === 'snow') {
+      this.createSnowParticles();
+    }
+
+    // Mensaje de clima
+    const weatherMsg = weather === 'rain' ? 'Comienza a llover...' : 'Comienza a nevar...';
+    this.events.emit('chat:message', {
+      text: weatherMsg,
+      color: '#aaaaaa'
+    });
+  }
+
+  private createRainParticles(): void {
+    // Crear una textura de línea para la lluvia
+    const graphics = this.make.graphics({ x: 0, y: 0 });
+    graphics.lineStyle(1, 0x6688bb);
+    graphics.lineBetween(0, 0, 0, 8);
+    graphics.generateTexture('rain-drop', 2, 10);
+    graphics.destroy();
+
+    this.weatherParticles = this.add.particles(0, 0, 'rain-drop', {
+      x: { min: -100, max: this.cameras.main.width + 100 },
+      y: -20,
+      lifespan: 1000,
+      speedY: { min: 400, max: 600 },
+      speedX: { min: -50, max: -100 },
+      scale: { start: 1, end: 0.5 },
+      alpha: { start: 0.6, end: 0.2 },
+      frequency: 5,
+      quantity: 3
+    });
+    this.weatherParticles.setScrollFactor(0);
+    this.weatherParticles.setDepth(901);
+  }
+
+  private createSnowParticles(): void {
+    // Crear una textura circular para la nieve
+    const graphics = this.make.graphics({ x: 0, y: 0 });
+    graphics.fillStyle(0xffffff);
+    graphics.fillCircle(2, 2, 2);
+    graphics.generateTexture('snow-flake', 4, 4);
+    graphics.destroy();
+
+    this.weatherParticles = this.add.particles(0, 0, 'snow-flake', {
+      x: { min: -100, max: this.cameras.main.width + 100 },
+      y: -20,
+      lifespan: 4000,
+      speedY: { min: 50, max: 100 },
+      speedX: { min: -20, max: 20 },
+      scale: { start: 1, end: 0.3 },
+      alpha: { start: 0.8, end: 0.3 },
+      frequency: 30,
+      quantity: 2,
+      rotate: { min: 0, max: 360 }
+    });
+    this.weatherParticles.setScrollFactor(0);
+    this.weatherParticles.setDepth(901);
+  }
+
+  private clearWeather(): void {
+    if (this.weatherParticles) {
+      this.weatherParticles.destroy();
+      this.weatherParticles = null;
+    }
+    if (this.weatherOverlay) {
+      this.weatherOverlay.destroy();
+      this.weatherOverlay = null;
+    }
+    this.currentWeather = 'none';
+  }
+
+  // ============= SISTEMA DE DÍA/NOCHE =============
+
+  private initDayNightCycle(): void {
+    // Crear overlay para día/noche
+    this.dayNightOverlay = this.add.rectangle(
+      0, 0,
+      this.cameras.main.width * 3,
+      this.cameras.main.height * 3,
+      0x000022,
+      0
+    );
+    this.dayNightOverlay.setScrollFactor(0);
+    this.dayNightOverlay.setDepth(850); // Debajo de UI pero encima del mundo
+    this.dayNightOverlay.setOrigin(0.5);
+    this.dayNightOverlay.setPosition(
+      this.cameras.main.width / 2,
+      this.cameras.main.height / 2
+    );
+  }
+
+  private updateDayNightCycle(delta: number): void {
+    if (!this.dayNightOverlay) return;
+
+    // No aplicar ciclo día/noche en mazmorras (siempre oscuras)
+    if (this.currentMapDef?.floorType === 'dungeon') {
+      this.dayNightOverlay.setFillStyle(0x000022, 0.3);
+      return;
+    }
+
+    // Avanzar el tiempo
+    this.gameTime += (delta / 1000) * this.DAY_CYCLE_SPEED;
+    if (this.gameTime >= 24) {
+      this.gameTime -= 24;
+    }
+
+    // Calcular color y opacidad basado en la hora
+    const { color, alpha } = this.getDayNightSettings(this.gameTime);
+
+    this.dayNightOverlay.setFillStyle(color, alpha);
+  }
+
+  private getDayNightSettings(hour: number): { color: number; alpha: number } {
+    // 6-8: Amanecer (gradiente naranja a claro)
+    // 8-18: Día (claro)
+    // 18-20: Atardecer (gradiente naranja a oscuro)
+    // 20-6: Noche (azul oscuro)
+
+    if (hour >= 6 && hour < 8) {
+      // Amanecer
+      const progress = (hour - 6) / 2;
+      return {
+        color: this.lerpColor(0xff6622, 0xffffee, progress),
+        alpha: 0.25 * (1 - progress)
+      };
+    } else if (hour >= 8 && hour < 18) {
+      // Día
+      return { color: 0xffffee, alpha: 0 };
+    } else if (hour >= 18 && hour < 20) {
+      // Atardecer
+      const progress = (hour - 18) / 2;
+      return {
+        color: this.lerpColor(0xff8833, 0x000033, progress),
+        alpha: 0.1 + progress * 0.3
+      };
+    } else {
+      // Noche (20-24 y 0-6)
+      const nightHour = hour >= 20 ? hour - 20 : hour + 4;
+      const midnightProgress = nightHour < 4 ? nightHour / 4 : (8 - nightHour) / 4;
+
+      return {
+        color: 0x000033,
+        alpha: 0.35 + midnightProgress * 0.1
+      };
+    }
+  }
+
+  private lerpColor(color1: number, color2: number, t: number): number {
+    const r1 = (color1 >> 16) & 0xff;
+    const g1 = (color1 >> 8) & 0xff;
+    const b1 = color1 & 0xff;
+
+    const r2 = (color2 >> 16) & 0xff;
+    const g2 = (color2 >> 8) & 0xff;
+    const b2 = color2 & 0xff;
+
+    const r = Math.round(r1 + (r2 - r1) * t);
+    const g = Math.round(g1 + (g2 - g1) * t);
+    const b = Math.round(b1 + (b2 - b1) * t);
+
+    return (r << 16) | (g << 8) | b;
+  }
+
+  public getGameTimeString(): string {
+    const hours = Math.floor(this.gameTime);
+    const minutes = Math.floor((this.gameTime - hours) * 60);
+    return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}`;
   }
 
   private updateRemotePlayers(): void {
@@ -2405,8 +3007,13 @@ export class GameScene extends Phaser.Scene {
 
     const delta = 16; // Aproximadamente 60fps
 
+    // Actualizar guardias primero
+    this.updateGuardAI(time, delta);
+
     this.entities.forEach(entity => {
       if (!entity.isEnemy || entity.hp <= 0 || !entity.sprite.active) return;
+      // Skip guards - they have their own AI
+      if (entity.isGuard) return;
 
       const body = entity.sprite.body as Phaser.Physics.Arcade.Body;
       if (!body) return;
@@ -2516,6 +3123,123 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  private updateGuardAI(time: number, delta: number): void {
+    // Los guardias solo atacan a jugadores criminales
+    if (!this.isPlayerCriminal) return;
+
+    this.entities.forEach(entity => {
+      if (!entity.isGuard || entity.hp <= 0 || !entity.sprite.active) return;
+
+      const body = entity.sprite.body as Phaser.Physics.Arcade.Body;
+      if (!body) return;
+
+      const distToPlayer = Phaser.Math.Distance.Between(
+        entity.sprite.x, entity.sprite.y,
+        this.player.x, this.player.y
+      );
+
+      const aggroRange = entity.aggroRange || 150;
+      const attackRange = entity.attackRange || 45;
+      const speed = entity.speed || 100;
+
+      // Solo perseguir si el jugador es criminal y está en rango
+      if (distToPlayer <= aggroRange) {
+        // Perseguir al jugador criminal
+        if (distToPlayer > attackRange) {
+          const angle = Phaser.Math.Angle.Between(
+            entity.sprite.x, entity.sprite.y,
+            this.player.x, this.player.y
+          );
+
+          const velocityX = Math.cos(angle) * speed;
+          const velocityY = Math.sin(angle) * speed;
+          body.setVelocity(velocityX, velocityY);
+
+          // Actualizar dirección
+          if (Math.abs(velocityX) > Math.abs(velocityY)) {
+            entity.direction = velocityX > 0 ? 'east' : 'west';
+          } else {
+            entity.direction = velocityY > 0 ? 'south' : 'north';
+          }
+        } else {
+          // Dentro del rango de ataque
+          body.setVelocity(0, 0);
+          this.guardAttack(entity, time);
+        }
+
+        // Actualizar posición del nombre y barra de HP
+        entity.nameText.setPosition(entity.sprite.x, entity.sprite.y - 40);
+        if (entity.hpBar) {
+          this.updateEnemyHpBar(entity.hpBar, entity.sprite.x, entity.sprite.y, entity.hp, entity.maxHp);
+        }
+      } else {
+        // Fuera de rango - quedarse quieto
+        body.setVelocity(0, 0);
+      }
+    });
+  }
+
+  private guardAttack(entity: Entity, time: number): void {
+    const cooldown = entity.attackCooldown || 1000;
+    const lastAttack = entity.lastAttackTime || 0;
+
+    if (time - lastAttack < cooldown) return;
+
+    entity.lastAttackTime = time;
+
+    // Calcular daño del guardia (muy alto para disuadir criminales)
+    const minDmg = entity.minDamage ?? 30;
+    const maxDmg = entity.maxDamage ?? 50;
+    const damage = Math.floor(Math.random() * (maxDmg - minDmg + 1)) + minDmg;
+
+    // Efecto visual de ataque
+    entity.sprite.setTint(0x6666ff);
+    this.time.delayedCall(100, () => {
+      if (entity.sprite.active) {
+        entity.sprite.setTint(0x4444ff); // Volver al tinte azul de guardia
+      }
+    });
+
+    // Aplicar daño al jugador
+    this.playerState.hp -= damage;
+    if (this.playerState.hp < 0) this.playerState.hp = 0;
+
+    // Cancelar meditación
+    if (this.isMeditating) {
+      this.stopMeditation();
+    }
+
+    // Mostrar daño flotante
+    this.showPlayerDamageText(damage);
+
+    // Efecto de daño
+    this.player.setTint(0xff0000);
+    this.audioManager?.playCombatSound('playerHurt');
+    this.time.delayedCall(100, () => {
+      this.player.clearTint();
+    });
+
+    // Mensaje del guardia
+    if (entity.dialog) {
+      this.events.emit('chat:message', {
+        text: `${entity.name}: "${entity.dialog}"`,
+        color: '#4488ff'
+      });
+    }
+
+    // Emitir stats actualizados
+    this.emitStats();
+
+    // Verificar muerte del jugador
+    if (this.playerState.hp <= 0) {
+      this.events.emit('chat:message', {
+        text: 'Has sido ejecutado por los guardias',
+        color: '#ff4444'
+      });
+      this.playerDeath();
+    }
+  }
+
   private updateCreatureAnimation(entity: Entity, isMoving: boolean): void {
     // Verificar si la criatura tiene configuración de sprite real
     const creatureConfig = entity.sprite.getData('creatureConfig');
@@ -2570,6 +3294,11 @@ export class GameScene extends Phaser.Scene {
     // Aplicar daño al jugador
     this.playerState.hp -= damage;
     if (this.playerState.hp < 0) this.playerState.hp = 0;
+
+    // Cancelar meditación al recibir daño
+    if (this.isMeditating) {
+      this.stopMeditation();
+    }
 
     // Mostrar daño flotante en el jugador
     this.showPlayerDamageText(damage);
@@ -2721,6 +3450,11 @@ export class GameScene extends Phaser.Scene {
     // Normalizar diagonal
     if (body.velocity.x !== 0 && body.velocity.y !== 0) {
       body.velocity.normalize().scale(speed);
+    }
+
+    // Cancelar meditación al moverse
+    if (isMoving && this.isMeditating) {
+      this.stopMeditation();
     }
 
     // Actualizar estado
@@ -3773,6 +4507,11 @@ export class GameScene extends Phaser.Scene {
       this.playerState.hp = data.newHp;
       this.emitStats();
 
+      // Cancelar meditación al recibir daño PvP
+      if (this.isMeditating) {
+        this.stopMeditation();
+      }
+
       // Visual and sound feedback
       this.player.setTint(0xff0000);
       this.audioManager?.playSFX('player_hit');
@@ -3821,8 +4560,17 @@ export class GameScene extends Phaser.Scene {
 
     // Check if it's us becoming criminal
     if (data.playerId === myId) {
+      this.isPlayerCriminal = data.isCriminal;
       // Update our own name color
       this.playerNameText.setColor(data.isCriminal ? '#ff4444' : '#00ffff');
+
+      // Warn player if they became criminal in a city
+      if (data.isCriminal && this.currentMapDef.isSafeZone) {
+        this.events.emit('chat:message', {
+          text: '¡Los guardias te perseguirán!',
+          color: '#ff4444'
+        });
+      }
       return;
     }
 

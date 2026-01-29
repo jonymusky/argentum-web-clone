@@ -113,9 +113,22 @@ export class CharacterSelectScene extends Phaser.Scene {
   }
 
   private async loadCharacters(): Promise<void> {
+    // Primero verificar si los personajes ya están en el registry (de session restore)
+    const cachedCharacters = this.registry.get('characters') as CharacterListItem[] | undefined;
+    if (cachedCharacters && cachedCharacters.length >= 0) {
+      this.characters = cachedCharacters;
+      this.registry.remove('characters'); // Limpiar cache
+      this.clearStatus();
+      return;
+    }
+
     this.showStatus('Cargando personajes...', '#ffcc00');
 
     try {
+      // Asegurar conexión antes de cargar
+      if (!socketManager.isConnected()) {
+        await socketManager.connect();
+      }
       this.characters = await socketManager.getCharacterList();
       this.clearStatus();
     } catch (error) {
