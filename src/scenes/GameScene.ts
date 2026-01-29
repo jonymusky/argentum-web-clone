@@ -652,26 +652,59 @@ export class GameScene extends Phaser.Scene {
 
   private drawHpBar(graphics: Phaser.GameObjects.Graphics, x: number, y: number, hp: number, maxHp: number): void {
     graphics.clear();
-    const barWidth = 40;
-    const barHeight = 4;
-    const barY = y - 50;
+    const barWidth = 44;
+    const barHeight = 8;
+    const barY = y - 52;
+    const barX = x - barWidth / 2;
 
-    // Fondo
-    graphics.fillStyle(0x333333, 0.8);
-    graphics.fillRect(x - barWidth / 2, barY, barWidth, barHeight);
+    // Borde exterior medieval - bronce oscuro
+    graphics.lineStyle(2, 0x5a4a38);
+    graphics.strokeRect(barX - 2, barY - 2, barWidth + 4, barHeight + 4);
 
-    // Vida
+    // Fondo interior oscuro
+    graphics.fillStyle(0x1a1510, 0.95);
+    graphics.fillRect(barX, barY, barWidth, barHeight);
+
+    // Vida con gradiente según porcentaje
     const hpPercent = hp / maxHp;
     let hpColor: number;
+    let hpColorDark: number;
     if (hpPercent > 0.5) {
-      hpColor = 0x00ff00;
+      hpColor = 0x44cc44;
+      hpColorDark = 0x228822;
     } else if (hpPercent > 0.25) {
-      hpColor = 0xffff00;
+      hpColor = 0xddcc44;
+      hpColorDark = 0xaa8822;
     } else {
-      hpColor = 0xff0000;
+      hpColor = 0xcc4444;
+      hpColorDark = 0x882222;
     }
-    graphics.fillStyle(hpColor, 1);
-    graphics.fillRect(x - barWidth / 2, barY, barWidth * hpPercent, barHeight);
+
+    const fillWidth = barWidth * hpPercent;
+    if (fillWidth > 0) {
+      // Parte superior más clara
+      graphics.fillStyle(hpColor, 1);
+      graphics.fillRect(barX, barY, fillWidth, barHeight / 2);
+      // Parte inferior más oscura (efecto bisel)
+      graphics.fillStyle(hpColorDark, 1);
+      graphics.fillRect(barX, barY + barHeight / 2, fillWidth, barHeight / 2);
+
+      // Brillo superior sutil
+      graphics.fillStyle(0xffffff, 0.2);
+      graphics.fillRect(barX + 1, barY + 1, fillWidth - 2, 2);
+    }
+
+    // Borde interior decorativo
+    graphics.lineStyle(1, 0x8a6a3a);
+    graphics.strokeRect(barX, barY, barWidth, barHeight);
+
+    // Esquinas decorativas pequeñas
+    const cornerSize = 3;
+    graphics.fillStyle(0x8a6a3a, 1);
+    graphics.fillRect(barX - 2, barY - 2, cornerSize, cornerSize);
+    graphics.fillRect(barX + barWidth - 1, barY - 2, cornerSize, cornerSize);
+    graphics.fillRect(barX - 2, barY + barHeight - 1, cornerSize, cornerSize);
+    graphics.fillRect(barX + barWidth - 1, barY + barHeight - 1, cornerSize, cornerSize);
   }
 
   private renderRemoteMeleeAttack(data: MeleeAttackedData): void {
@@ -2846,24 +2879,8 @@ export class GameScene extends Phaser.Scene {
       onComplete: () => healEffect.destroy()
     });
 
-    // Texto de curación
-    const healText = this.add.text(this.player.x, this.player.y - 30, `+${healAmount}`, {
-      fontFamily: 'Arial',
-      fontSize: '16px',
-      color: '#44ff44',
-      stroke: '#000000',
-      strokeThickness: 3
-    });
-    healText.setOrigin(0.5);
-    healText.setDepth(100);
-
-    this.tweens.add({
-      targets: healText,
-      y: this.player.y - 60,
-      alpha: 0,
-      duration: 800,
-      onComplete: () => healText.destroy()
-    });
+    // Texto de curación - estilo medieval
+    this.showHealText(this.player.x, this.player.y, healAmount);
 
     this.events.emit('chat:message', {
       text: `${spell.name}: +${healAmount} HP`,
@@ -3002,13 +3019,49 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private showDamageText(x: number, y: number, damage: number): void {
-    // Estilo medieval para daño
-    const text = this.add.text(x, y - 20, `-${damage}`, {
+  private showDamageText(x: number, y: number, damage: number, isCritical: boolean = false): void {
+    // Estilo medieval para daño - crítico es más grande y dorado
+    const text = this.add.text(x, y - 20, isCritical ? `⚔ ${damage} ⚔` : `-${damage}`, {
+      fontFamily: 'Georgia, "Times New Roman", serif',
+      fontSize: isCritical ? '20px' : '16px',
+      color: isCritical ? '#ffd700' : '#ff3333',
+      stroke: '#000000',
+      strokeThickness: isCritical ? 4 : 3,
+      fontStyle: 'bold'
+    });
+    text.setOrigin(0.5);
+    text.setDepth(100);
+
+    // Efecto de escala inicial - crítico tiene más impacto
+    text.setScale(isCritical ? 0.3 : 0.5);
+    this.tweens.add({
+      targets: text,
+      scale: isCritical ? 1.5 : 1.2,
+      duration: isCritical ? 150 : 100,
+      ease: 'Back.out',
+      onComplete: () => {
+        this.tweens.add({
+          targets: text,
+          y: y - 70,
+          alpha: 0,
+          scale: isCritical ? 1.0 : 0.8,
+          duration: isCritical ? 1100 : 900,
+          ease: 'Power2',
+          onComplete: () => text.destroy()
+        });
+      }
+    });
+
+    this.damageTexts.push(text);
+  }
+
+  private showHealText(x: number, y: number, amount: number): void {
+    // Estilo medieval para curación - verde con símbolo
+    const text = this.add.text(x, y - 20, `✦ +${amount} ✦`, {
       fontFamily: 'Georgia, "Times New Roman", serif',
       fontSize: '16px',
-      color: '#ff3333',
-      stroke: '#000000',
+      color: '#44ff88',
+      stroke: '#003311',
       strokeThickness: 3,
       fontStyle: 'bold'
     });
@@ -3019,33 +3072,244 @@ export class GameScene extends Phaser.Scene {
     text.setScale(0.5);
     this.tweens.add({
       targets: text,
-      scale: 1.2,
-      duration: 100,
+      scale: 1.3,
+      duration: 120,
       ease: 'Back.out',
       onComplete: () => {
         this.tweens.add({
           targets: text,
-          y: y - 60,
+          y: y - 70,
           alpha: 0,
-          scale: 0.8,
-          duration: 900,
+          scale: 0.9,
+          duration: 1000,
           ease: 'Power2',
           onComplete: () => text.destroy()
         });
       }
     });
+  }
 
-    this.damageTexts.push(text);
+  private showLevelUpNotification(level: number, hpBonus: number, manaBonus: number): void {
+    const centerX = this.cameras.main.scrollX + this.cameras.main.width / 2;
+    const centerY = this.cameras.main.scrollY + this.cameras.main.height / 2 - 50;
+
+    // Contenedor para la notificación
+    const container = this.add.container(centerX, centerY);
+    container.setDepth(200);
+
+    // Fondo semi-transparente con borde medieval
+    const bg = this.add.rectangle(0, 0, 280, 120, 0x1a1510, 0.95);
+    bg.setStrokeStyle(3, 0x8a6a3a);
+
+    // Borde interior decorativo
+    const innerBorder = this.add.rectangle(0, 0, 274, 114);
+    innerBorder.setStrokeStyle(1, 0x5a4a38);
+    innerBorder.setFillStyle(0x000000, 0);
+
+    // Esquinas decorativas
+    const cornerSize = 12;
+    const corners = [
+      { x: -137, y: -57 }, { x: 137, y: -57 },
+      { x: -137, y: 57 }, { x: 137, y: 57 }
+    ];
+    const cornerRects: Phaser.GameObjects.Rectangle[] = [];
+    corners.forEach(corner => {
+      const c = this.add.rectangle(corner.x, corner.y, cornerSize, cornerSize, 0x8a6a3a);
+      c.setStrokeStyle(1, 0xffd700);
+      cornerRects.push(c);
+    });
+
+    // Título con efecto dorado
+    const title = this.add.text(0, -38, '⚜ NIVEL ALCANZADO ⚜', {
+      fontFamily: 'Georgia, "Times New Roman", serif',
+      fontSize: '18px',
+      color: '#ffd700',
+      stroke: '#000000',
+      strokeThickness: 3,
+      fontStyle: 'bold'
+    });
+    title.setOrigin(0.5);
+
+    // Número de nivel grande
+    const levelText = this.add.text(0, 0, `${level}`, {
+      fontFamily: 'Georgia, "Times New Roman", serif',
+      fontSize: '36px',
+      color: '#ffffff',
+      stroke: '#8a6a3a',
+      strokeThickness: 4,
+      fontStyle: 'bold'
+    });
+    levelText.setOrigin(0.5);
+
+    // Bonificaciones
+    const bonusText = this.add.text(0, 38, `+${hpBonus} HP  •  +${manaBonus} Maná`, {
+      fontFamily: 'Georgia, "Times New Roman", serif',
+      fontSize: '14px',
+      color: '#aaffaa',
+      stroke: '#000000',
+      strokeThickness: 2
+    });
+    bonusText.setOrigin(0.5);
+
+    // Agregar todo al contenedor
+    container.add([bg, innerBorder, ...cornerRects, title, levelText, bonusText]);
+
+    // Animación de entrada
+    container.setScale(0.3);
+    container.setAlpha(0);
+
+    this.tweens.add({
+      targets: container,
+      scale: 1,
+      alpha: 1,
+      duration: 300,
+      ease: 'Back.out',
+      onComplete: () => {
+        // Efecto de brillo en el número de nivel
+        this.tweens.add({
+          targets: levelText,
+          scale: 1.1,
+          duration: 200,
+          yoyo: true,
+          repeat: 2
+        });
+
+        // Desvanecer después de 2.5 segundos
+        this.time.delayedCall(2500, () => {
+          this.tweens.add({
+            targets: container,
+            scale: 1.2,
+            alpha: 0,
+            duration: 400,
+            ease: 'Power2',
+            onComplete: () => container.destroy()
+          });
+        });
+      }
+    });
+
+    // Partículas doradas alrededor
+    for (let i = 0; i < 12; i++) {
+      const angle = (i / 12) * Math.PI * 2;
+      const particle = this.add.text(
+        centerX + Math.cos(angle) * 60,
+        centerY + Math.sin(angle) * 40,
+        '✦',
+        {
+          fontFamily: 'Georgia, serif',
+          fontSize: '16px',
+          color: '#ffd700'
+        }
+      );
+      particle.setOrigin(0.5);
+      particle.setDepth(199);
+      particle.setAlpha(0);
+
+      this.tweens.add({
+        targets: particle,
+        x: centerX + Math.cos(angle) * 120,
+        y: centerY + Math.sin(angle) * 80,
+        alpha: { from: 1, to: 0 },
+        scale: { from: 1.5, to: 0.3 },
+        duration: 1500,
+        delay: i * 50,
+        onComplete: () => particle.destroy()
+      });
+    }
+  }
+
+  private showRewardText(x: number, y: number, exp: number, gold: number): void {
+    // Texto de experiencia - azul/púrpura
+    const expText = this.add.text(x - 20, y - 30, `+${exp} XP`, {
+      fontFamily: 'Georgia, "Times New Roman", serif',
+      fontSize: '12px',
+      color: '#aaaaff',
+      stroke: '#000033',
+      strokeThickness: 2,
+      fontStyle: 'bold'
+    });
+    expText.setOrigin(0.5);
+    expText.setDepth(100);
+
+    this.tweens.add({
+      targets: expText,
+      y: y - 70,
+      x: x - 30,
+      alpha: 0,
+      scale: 0.8,
+      duration: 1200,
+      ease: 'Power2',
+      onComplete: () => expText.destroy()
+    });
+
+    // Texto de oro - dorado
+    const goldText = this.add.text(x + 20, y - 30, `+${gold} ✦`, {
+      fontFamily: 'Georgia, "Times New Roman", serif',
+      fontSize: '12px',
+      color: '#ffd700',
+      stroke: '#332200',
+      strokeThickness: 2,
+      fontStyle: 'bold'
+    });
+    goldText.setOrigin(0.5);
+    goldText.setDepth(100);
+
+    this.tweens.add({
+      targets: goldText,
+      y: y - 70,
+      x: x + 30,
+      alpha: 0,
+      scale: 0.8,
+      duration: 1200,
+      ease: 'Power2',
+      onComplete: () => goldText.destroy()
+    });
+  }
+
+  private showDeathParticles(x: number, y: number): void {
+    // Partículas de muerte - estrellas dispersándose
+    const particleChars = ['✦', '✧', '•'];
+    for (let i = 0; i < 8; i++) {
+      const angle = (i / 8) * Math.PI * 2;
+      const char = particleChars[i % particleChars.length];
+      const particle = this.add.text(x, y, char, {
+        fontFamily: 'Georgia, serif',
+        fontSize: '14px',
+        color: '#cc8844'
+      });
+      particle.setOrigin(0.5);
+      particle.setDepth(50);
+
+      this.tweens.add({
+        targets: particle,
+        x: x + Math.cos(angle) * 40,
+        y: y + Math.sin(angle) * 30 + 10,
+        alpha: 0,
+        scale: 0.3,
+        rotation: Math.random() * Math.PI,
+        duration: 600,
+        ease: 'Power2',
+        onComplete: () => particle.destroy()
+      });
+    }
   }
 
   private killEnemy(entity: Entity): void {
     const exp = entity.sprite.getData('exp') || 15;
     const gold = entity.sprite.getData('gold') || 5;
     const enemyIndex = this.entities.indexOf(entity);
+    const deathX = entity.sprite.x;
+    const deathY = entity.sprite.y;
 
     // Dar recompensas
     this.playerState.exp += exp;
     this.playerState.gold += gold;
+
+    // Mostrar recompensas visualmente
+    this.showRewardText(deathX, deathY, exp, gold);
+
+    // Partículas de muerte
+    this.showDeathParticles(deathX, deathY);
 
     // Sonido de muerte del enemigo
     if (entity.soundType && this.audioManager) {
@@ -3072,6 +3336,10 @@ export class GameScene extends Phaser.Scene {
         this.playerState.mana = this.playerState.maxMana;
 
         this.audioManager?.playActionSound('levelUp');
+
+        // Mostrar notificación visual de level up
+        this.showLevelUpNotification(this.playerState.level, rewards.hpBonus, rewards.manaBonus);
+
         this.events.emit('chat:message', {
           text: `¡Subiste al nivel ${this.playerState.level}! (+${rewards.hpBonus} HP, +${rewards.manaBonus} Mana)`,
           color: '#ffd700'

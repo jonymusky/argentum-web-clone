@@ -6,6 +6,7 @@ export interface ActionButtonConfig {
   width: number;
   height: number;
   text: string;
+  icon?: string; // Símbolo decorativo opcional
   onClick?: () => void;
 }
 
@@ -13,6 +14,7 @@ export class ActionButton {
   private scene: Phaser.Scene;
   private container: Phaser.GameObjects.Container;
   private background: Phaser.GameObjects.Rectangle;
+  private highlight: Phaser.GameObjects.Rectangle;
   private text: Phaser.GameObjects.Text;
   private config: ActionButtonConfig;
   private isHovered: boolean = false;
@@ -36,6 +38,17 @@ export class ActionButton {
     this.background.setInteractive({ useHandCursor: true });
     this.container.add(this.background);
 
+    // Highlight superior para efecto 3D
+    this.highlight = scene.add.rectangle(
+      config.width / 2,
+      3,
+      config.width - 6,
+      3,
+      0xffffff
+    );
+    this.highlight.setAlpha(0.1);
+    this.container.add(this.highlight);
+
     // Borde interior para efecto biselado
     const innerBorder = scene.add.rectangle(
       config.width / 2,
@@ -47,11 +60,12 @@ export class ActionButton {
     innerBorder.setFillStyle(0x000000, 0);
     this.container.add(innerBorder);
 
-    // Texto del botón - estilo medieval
+    // Texto del botón con icono opcional - estilo medieval
+    const displayText = config.icon ? `${config.icon} ${config.text}` : config.text;
     this.text = scene.add.text(
       config.width / 2,
       config.height / 2,
-      config.text,
+      displayText,
       {
         fontFamily: 'Georgia, serif',
         fontSize: '10px',
@@ -71,7 +85,8 @@ export class ActionButton {
   private onHover(): void {
     this.isHovered = true;
     this.background.setFillStyle(0x3a3028);
-    this.background.setStrokeStyle(2, 0x8a7a58);
+    this.background.setStrokeStyle(2, 0xaa9a68);
+    this.highlight.setAlpha(0.2);
     this.text.setColor('#ffd700');
   }
 
@@ -80,12 +95,14 @@ export class ActionButton {
     this.isPressed = false;
     this.background.setFillStyle(0x2a2018);
     this.background.setStrokeStyle(2, 0x5a4a38);
+    this.highlight.setAlpha(0.1);
     this.text.setColor('#c0a080');
   }
 
   private onDown(): void {
     this.isPressed = true;
     this.background.setFillStyle(0x1a1008);
+    this.highlight.setAlpha(0);
     this.text.setPosition(this.config.width / 2 + 1, this.config.height / 2 + 1);
   }
 
@@ -100,6 +117,9 @@ export class ActionButton {
     this.text.setPosition(this.config.width / 2, this.config.height / 2);
     if (this.isHovered) {
       this.background.setFillStyle(0x3a3028);
+      this.highlight.setAlpha(0.2);
+    } else {
+      this.highlight.setAlpha(0.1);
     }
   }
 

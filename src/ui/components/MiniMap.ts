@@ -87,6 +87,58 @@ export class MiniMap {
       dec.setStrokeStyle(1, 0x5a4a2a);
       this.container.add(dec);
     });
+
+    // Rosa de los vientos (Compass Rose)
+    this.createCompassRose(config.width - 15, 15);
+  }
+
+  private createCompassRose(x: number, y: number): void {
+    // Fondo circular de la rosa
+    const compassBg = this.scene.add.circle(x, y, 12, 0x1a1510, 0.9);
+    compassBg.setStrokeStyle(1, 0x8a6a3a);
+    this.container.add(compassBg);
+
+    // Indicador Norte - más prominente
+    const north = this.scene.add.text(x, y - 7, 'N', {
+      fontFamily: 'Georgia, serif',
+      fontSize: '8px',
+      color: '#ffd700',
+      fontStyle: 'bold'
+    });
+    north.setOrigin(0.5);
+    this.container.add(north);
+
+    // Indicadores secundarios
+    const south = this.scene.add.text(x, y + 6, 'S', {
+      fontFamily: 'Georgia, serif',
+      fontSize: '6px',
+      color: '#aa8866'
+    });
+    south.setOrigin(0.5);
+    this.container.add(south);
+
+    const east = this.scene.add.text(x + 7, y, 'E', {
+      fontFamily: 'Georgia, serif',
+      fontSize: '6px',
+      color: '#aa8866'
+    });
+    east.setOrigin(0.5);
+    this.container.add(east);
+
+    const west = this.scene.add.text(x - 7, y, 'O', {
+      fontFamily: 'Georgia, serif',
+      fontSize: '6px',
+      color: '#aa8866'
+    });
+    west.setOrigin(0.5);
+    this.container.add(west);
+
+    // Cruz central decorativa
+    const graphics = this.scene.add.graphics();
+    graphics.lineStyle(1, 0x8a6a3a);
+    graphics.lineBetween(x, y - 4, x, y + 4);
+    graphics.lineBetween(x - 4, y, x + 4, y);
+    this.container.add(graphics);
   }
 
   private drawTerrain(): void {
