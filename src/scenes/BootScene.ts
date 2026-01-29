@@ -13,43 +13,74 @@ export class BootScene extends Phaser.Scene {
     const centerX = this.cameras.main.centerX;
     const centerY = this.cameras.main.centerY;
 
-    // Logo/título
-    const titleText = this.add.text(centerX, centerY - 80, 'ARGENTUM ONLINE', {
-      fontFamily: 'Arial Black, Arial',
-      fontSize: '36px',
+    // Fondo oscuro medieval
+    this.cameras.main.setBackgroundColor(0x0a0805);
+
+    // Marco decorativo
+    const frame = this.add.graphics();
+    frame.lineStyle(3, 0x8a6a3a);
+    frame.strokeRect(centerX - 200, centerY - 120, 400, 280);
+    frame.lineStyle(1, 0x5a4a38);
+    frame.strokeRect(centerX - 195, centerY - 115, 390, 270);
+
+    // Esquinas decorativas
+    const cornerSize = 16;
+    const corners = [
+      { x: centerX - 195, y: centerY - 115 },
+      { x: centerX + 195, y: centerY - 115 },
+      { x: centerX - 195, y: centerY + 155 },
+      { x: centerX + 195, y: centerY + 155 }
+    ];
+    corners.forEach(corner => {
+      frame.fillStyle(0x8a6a3a);
+      frame.fillRect(corner.x - cornerSize / 2, corner.y - cornerSize / 2, cornerSize, cornerSize);
+      frame.lineStyle(1, 0x5a4a2a);
+      frame.strokeRect(corner.x - cornerSize / 2, corner.y - cornerSize / 2, cornerSize, cornerSize);
+    });
+
+    // Logo/título - estilo medieval
+    const titleText = this.add.text(centerX, centerY - 80, '⚜ ARGENTUM ONLINE ⚜', {
+      fontFamily: 'Georgia, "Times New Roman", serif',
+      fontSize: '32px',
       color: '#ffd700',
       stroke: '#000000',
-      strokeThickness: 4
+      strokeThickness: 4,
+      fontStyle: 'bold'
     });
     titleText.setOrigin(0.5);
 
-    const subtitleText = this.add.text(centerX, centerY - 40, 'Web Clone', {
-      fontFamily: 'Arial',
-      fontSize: '18px',
-      color: '#c0c0c0'
+    const subtitleText = this.add.text(centerX, centerY - 40, '— Web Clone —', {
+      fontFamily: 'Georgia, serif',
+      fontSize: '16px',
+      color: '#c0a080'
     });
     subtitleText.setOrigin(0.5);
 
-    const loadingText = this.add.text(centerX, centerY + 20, 'Cargando...', {
-      fontFamily: 'Arial',
-      fontSize: '16px',
-      color: '#ffffff'
+    const loadingText = this.add.text(centerX, centerY + 20, 'Cargando recursos...', {
+      fontFamily: 'Georgia, serif',
+      fontSize: '14px',
+      color: '#8a7a5a'
     });
     loadingText.setOrigin(0.5);
 
-    // Barra de progreso
+    // Barra de progreso medieval
     const progressBox = this.add.graphics();
-    progressBox.fillStyle(0x222222, 0.8);
+    progressBox.fillStyle(0x1a1510, 0.9);
     progressBox.fillRect(centerX - 160, centerY + 50, 320, 30);
-    progressBox.lineStyle(2, 0x4a3728);
+    progressBox.lineStyle(3, 0x8a6a3a);
     progressBox.strokeRect(centerX - 160, centerY + 50, 320, 30);
+    progressBox.lineStyle(1, 0x5a4a38);
+    progressBox.strokeRect(centerX - 157, centerY + 53, 314, 24);
 
     const progressBar = this.add.graphics();
 
     this.load.on('progress', (value: number) => {
       progressBar.clear();
-      progressBar.fillStyle(0xffd700, 1);
+      // Gradiente simulado para la barra
+      progressBar.fillStyle(0xaa8800, 1);
       progressBar.fillRect(centerX - 155, centerY + 55, 310 * value, 20);
+      progressBar.fillStyle(0xffd700, 1);
+      progressBar.fillRect(centerX - 155, centerY + 55, 310 * value, 10);
     });
 
     this.load.on('complete', () => {

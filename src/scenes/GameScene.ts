@@ -581,13 +581,13 @@ export class GameScene extends Phaser.Scene {
     this.remotePlayersGroup.add(sprite);
 
     // Color based on criminal status: red for criminals, cyan for innocents
-    const nameColor = playerData.isCriminal ? '#ff4444' : '#00ffff';
+    const nameColor = playerData.isCriminal ? '#ff4444' : '#66ddff';
     const nameText = this.add.text(playerData.x, playerData.y - 40, playerData.name, {
-      fontFamily: 'Arial',
+      fontFamily: 'Georgia, serif',
       fontSize: '11px',
       color: nameColor,
       stroke: '#000000',
-      strokeThickness: 2
+      strokeThickness: 3
     });
     nameText.setOrigin(0.5);
     nameText.setDepth(15);
@@ -1431,13 +1431,13 @@ export class GameScene extends Phaser.Scene {
       sprite.setData('dialog', data.dialog);
       sprite.setData('npcName', data.name);
 
-      // Nombre del NPC
+      // Nombre del NPC - estilo medieval verde
       const nameText = this.add.text(npcX, npcY - 35, data.name, {
-        fontFamily: 'Arial',
+        fontFamily: 'Georgia, serif',
         fontSize: '11px',
-        color: '#00ff00',
+        color: '#44dd44',
         stroke: '#000000',
-        strokeThickness: 2
+        strokeThickness: 3
       });
       nameText.setOrigin(0.5);
       nameText.setDepth(11);
@@ -1518,13 +1518,13 @@ export class GameScene extends Phaser.Scene {
       body.setImmovable(false);
       this.enemyGroup.add(sprite);
 
-      // Nombre del enemigo (rojo)
+      // Nombre del enemigo (rojo) - estilo medieval
       const nameText = this.add.text(enemyX, enemyY + nameOffsetY, data.name, {
-        fontFamily: 'Arial',
+        fontFamily: 'Georgia, serif',
         fontSize: '10px',
-        color: '#ff4444',
+        color: '#ff5555',
         stroke: '#000000',
-        strokeThickness: 2
+        strokeThickness: 3
       });
       nameText.setOrigin(0.5);
       nameText.setDepth(11);
@@ -3003,23 +3003,36 @@ export class GameScene extends Phaser.Scene {
   }
 
   private showDamageText(x: number, y: number, damage: number): void {
+    // Estilo medieval para daño
     const text = this.add.text(x, y - 20, `-${damage}`, {
-      fontFamily: 'Arial',
-      fontSize: '14px',
-      color: '#ff4444',
+      fontFamily: 'Georgia, "Times New Roman", serif',
+      fontSize: '16px',
+      color: '#ff3333',
       stroke: '#000000',
-      strokeThickness: 2
+      strokeThickness: 3,
+      fontStyle: 'bold'
     });
     text.setOrigin(0.5);
     text.setDepth(100);
 
+    // Efecto de escala inicial
+    text.setScale(0.5);
     this.tweens.add({
       targets: text,
-      y: y - 60,
-      alpha: 0,
-      duration: 1000,
-      ease: 'Power2',
-      onComplete: () => text.destroy()
+      scale: 1.2,
+      duration: 100,
+      ease: 'Back.out',
+      onComplete: () => {
+        this.tweens.add({
+          targets: text,
+          y: y - 60,
+          alpha: 0,
+          scale: 0.8,
+          duration: 900,
+          ease: 'Power2',
+          onComplete: () => text.destroy()
+        });
+      }
     });
 
     this.damageTexts.push(text);
