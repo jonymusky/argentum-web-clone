@@ -264,6 +264,11 @@ export class GameScene extends Phaser.Scene {
       mapName: this.currentMapDef.displayName
     });
 
+    // Re-emitir stats después de que UIScene esté lista (fix timing issue)
+    this.time.delayedCall(100, () => {
+      this.emitStats();
+    });
+
     // Mensaje de bienvenida
     this.time.delayedCall(500, () => {
       this.events.emit('chat:message', {
@@ -3657,6 +3662,7 @@ export class GameScene extends Phaser.Scene {
       : 0;
 
     this.events.emit('player:stats', {
+      name: this.playerName,
       hp: this.playerState.hp,
       maxHp: this.playerState.maxHp,
       mana: this.playerState.mana,
