@@ -37,26 +37,52 @@ export class StatsPanel {
       -this.container.y + this.scene.scale.height / 2,
       this.scene.scale.width,
       this.scene.scale.height,
-      0x000000, 0.5
+      0x000000, 0.6
     );
     overlay.setInteractive();
     overlay.on('pointerdown', () => this.hide());
     this.container.add(overlay);
 
-    // Panel background
-    this.background = this.scene.add.rectangle(0, 0, width, height, 0x1a1a2e);
-    this.background.setStrokeStyle(2, 0xffd700);
+    // Panel background - estilo medieval oscuro
+    this.background = this.scene.add.rectangle(0, 0, width, height, 0x1a1510);
+    this.background.setStrokeStyle(3, 0x8a6a3a);
     this.container.add(this.background);
 
-    // Title
-    this.title = this.scene.add.text(0, -height / 2 + 25, 'ESTADISTICAS', {
-      fontFamily: 'Georgia, serif',
-      fontSize: '20px',
+    // Borde interior decorativo
+    const innerBorder = this.scene.add.rectangle(0, 0, width - 6, height - 6);
+    innerBorder.setStrokeStyle(1, 0x5a4a38);
+    innerBorder.setFillStyle(0x000000, 0);
+    this.container.add(innerBorder);
+
+    // Esquinas decorativas
+    const cornerSize = 14;
+    const corners = [
+      { x: -width / 2 + 5, y: -height / 2 + 5 },
+      { x: width / 2 - 5, y: -height / 2 + 5 },
+      { x: -width / 2 + 5, y: height / 2 - 5 },
+      { x: width / 2 - 5, y: height / 2 - 5 }
+    ];
+    corners.forEach(corner => {
+      const dec = this.scene.add.rectangle(corner.x, corner.y, cornerSize, cornerSize, 0x8a6a3a);
+      dec.setStrokeStyle(1, 0x5a4a2a);
+      this.container.add(dec);
+    });
+
+    // Title - estilo medieval
+    this.title = this.scene.add.text(0, -height / 2 + 28, '⚜ ESTADÍSTICAS ⚜', {
+      fontFamily: 'Georgia, "Times New Roman", serif',
+      fontSize: '18px',
       color: '#ffd700',
-      fontStyle: 'bold'
+      fontStyle: 'bold',
+      stroke: '#000000',
+      strokeThickness: 2
     });
     this.title.setOrigin(0.5);
     this.container.add(this.title);
+
+    // Línea decorativa bajo el título
+    const titleLine = this.scene.add.rectangle(0, -height / 2 + 48, width - 40, 2, 0x5a4a38);
+    this.container.add(titleLine);
 
     // Close button
     this.closeBtn = this.createCloseButton(width / 2 - 20, -height / 2 + 20);
@@ -69,23 +95,29 @@ export class StatsPanel {
   private createCloseButton(x: number, y: number): Phaser.GameObjects.Container {
     const container = this.scene.add.container(x, y);
 
-    const bg = this.scene.add.circle(0, 0, 12, 0x333333);
-    bg.setStrokeStyle(1, 0x666666);
+    const bg = this.scene.add.rectangle(0, 0, 24, 24, 0x3a2a18);
+    bg.setStrokeStyle(2, 0x5a4a38);
 
-    const text = this.scene.add.text(0, 0, 'X', {
-      fontFamily: 'Arial',
+    const text = this.scene.add.text(0, 0, '✕', {
+      fontFamily: 'Georgia, serif',
       fontSize: '14px',
-      color: '#ff4444',
+      color: '#aa6644',
       fontStyle: 'bold'
     });
     text.setOrigin(0.5);
 
     container.add([bg, text]);
     container.setSize(24, 24);
-    container.setInteractive(new Phaser.Geom.Circle(0, 0, 12), Phaser.Geom.Circle.Contains);
+    container.setInteractive(new Phaser.Geom.Rectangle(-12, -12, 24, 24), Phaser.Geom.Rectangle.Contains);
 
-    container.on('pointerover', () => bg.setFillStyle(0x444444));
-    container.on('pointerout', () => bg.setFillStyle(0x333333));
+    container.on('pointerover', () => {
+      bg.setFillStyle(0x4a3a28);
+      text.setColor('#ff8866');
+    });
+    container.on('pointerout', () => {
+      bg.setFillStyle(0x3a2a18);
+      text.setColor('#aa6644');
+    });
     container.on('pointerdown', () => this.hide());
 
     return container;
@@ -168,33 +200,35 @@ export class StatsPanel {
   }
 
   private createSectionTitle(text: string, x: number, y: number): void {
-    const title = this.scene.add.text(x, y, text, {
-      fontFamily: 'Arial',
-      fontSize: '14px',
+    const title = this.scene.add.text(x, y, `— ${text} —`, {
+      fontFamily: 'Georgia, serif',
+      fontSize: '13px',
       color: '#ffd700',
       fontStyle: 'bold'
     });
     title.setOrigin(0.5, 0);
     this.container.add(title);
 
-    // Underline
-    const line = this.scene.add.rectangle(x, y + 18, 150, 1, 0xffd700);
-    this.container.add(line);
+    // Línea decorativa doble
+    const line1 = this.scene.add.rectangle(x, y + 18, 180, 2, 0x5a4a38);
+    const line2 = this.scene.add.rectangle(x, y + 22, 140, 1, 0x3a2a18);
+    this.container.add(line1);
+    this.container.add(line2);
   }
 
   private createStatRow(key: string, label: string, x: number, y: number): void {
-    // Label
+    // Label - estilo medieval
     const labelText = this.scene.add.text(x, y, `${label}:`, {
-      fontFamily: 'Arial',
-      fontSize: '12px',
-      color: '#aaaaaa'
+      fontFamily: 'Georgia, serif',
+      fontSize: '11px',
+      color: '#c0a080'
     });
     this.container.add(labelText);
 
-    // Value
+    // Value - estilo medieval resaltado
     const valueText = this.scene.add.text(x + 90, y, '-', {
-      fontFamily: 'Arial',
-      fontSize: '12px',
+      fontFamily: 'Georgia, serif',
+      fontSize: '11px',
       color: '#ffffff'
     });
     this.container.add(valueText);

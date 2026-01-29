@@ -77,26 +77,28 @@ export class UIScene extends Phaser.Scene {
       height: UI.CHAT_HEIGHT
     });
 
-    // ============ LOCATION TEXT (ARRIBA DEL ÁREA DE JUEGO) ============
+    // ============ LOCATION TEXT (ARRIBA DEL ÁREA DE JUEGO) - estilo medieval ============
     this.locationText = this.add.text(
       gameAreaWidth - 10,
       5,
-      'Ciudad de Ullathorpe',
+      '⚜ Ciudad de Ullathorpe ⚜',
       {
-        fontFamily: 'Arial',
+        fontFamily: 'Georgia, "Times New Roman", serif',
         fontSize: '14px',
-        color: COLORS.TEXT_WHITE,
-        backgroundColor: '#000000aa',
-        padding: { x: 8, y: 4 }
+        color: '#ffd700',
+        backgroundColor: '#1a1510dd',
+        padding: { x: 12, y: 6 },
+        stroke: '#000000',
+        strokeThickness: 1
       }
     );
     this.locationText.setOrigin(1, 0);
 
-    // ============ FPS COUNTER ============
+    // ============ FPS COUNTER (discreto) ============
     const fpsText = this.add.text(5, 5, 'FPS: 0', {
-      fontFamily: 'Arial',
-      fontSize: '12px',
-      color: COLORS.TEXT_WHITE
+      fontFamily: 'Georgia, serif',
+      fontSize: '10px',
+      color: '#6a5a4a'
     });
 
     // Actualizar FPS
@@ -343,15 +345,15 @@ export class UIScene extends Phaser.Scene {
     this.createActionButtons(sidebarX, currentY);
     currentY += 90;
 
-    // ============ COORDENADAS ============
+    // ============ COORDENADAS (estilo medieval) ============
     this.positionText = this.add.text(
       sidebarX + UI.SIDEBAR_WIDTH / 2,
       height - 25,
-      `Map:1 X:${this.playerStats.position.x} Y:${this.playerStats.position.y}`,
+      `⚔ Map:1 X:${this.playerStats.position.x} Y:${this.playerStats.position.y} ⚔`,
       {
-        fontFamily: 'Arial',
-        fontSize: '11px',
-        color: '#888888'
+        fontFamily: 'Georgia, serif',
+        fontSize: '10px',
+        color: '#8a7a5a'
       }
     );
     this.positionText.setOrigin(0.5, 0);
@@ -381,22 +383,22 @@ export class UIScene extends Phaser.Scene {
     // Si la clase no puede usar magia, solo mostrar tab de inventario (ancho completo)
     const tabWidth = this.canUseMagic ? (UI.SIDEBAR_WIDTH - 20) / 2 : (UI.SIDEBAR_WIDTH - 20);
 
-    // Tab Inventory
+    // Tab Inventory - estilo medieval activo
     const invTab = this.add.rectangle(
       sidebarX + 10 + tabWidth / 2,
       y + 12,
       tabWidth,
       24,
-      0x4a3728
+      0x3a2a18
     );
-    invTab.setStrokeStyle(1, 0x6a5748);
+    invTab.setStrokeStyle(2, 0x8a6a3a);
     invTab.setInteractive({ useHandCursor: true });
 
     const invText = this.add.text(
       sidebarX + 10 + tabWidth / 2,
       y + 12,
-      'Inventario',
-      { fontFamily: 'Arial', fontSize: '11px', color: '#ffffff' }
+      '⚔ Inventario',
+      { fontFamily: 'Georgia, serif', fontSize: '11px', color: '#ffd700' }
     );
     invText.setOrigin(0.5);
 
@@ -412,26 +414,28 @@ export class UIScene extends Phaser.Scene {
       y + 12,
       spellTabWidth,
       24,
-      0x2a2a2a
+      0x1a1510
     );
-    spellTab.setStrokeStyle(1, 0x4a4a4a);
+    spellTab.setStrokeStyle(2, 0x5a4a38);
     spellTab.setInteractive({ useHandCursor: true });
 
     const spellText = this.add.text(
       sidebarX + 10 + spellTabWidth + spellTabWidth / 2,
       y + 12,
-      'Hechizos',
-      { fontFamily: 'Arial', fontSize: '11px', color: '#888888' }
+      '✦ Hechizos',
+      { fontFamily: 'Georgia, serif', fontSize: '11px', color: '#8a7a5a' }
     );
     spellText.setOrigin(0.5);
 
     // Tab click handlers
     invTab.on('pointerdown', () => {
       this.activeTab = 'inventory';
-      invTab.setFillStyle(0x4a3728);
-      spellTab.setFillStyle(0x2a2a2a);
-      invText.setColor('#ffffff');
-      spellText.setColor('#888888');
+      invTab.setFillStyle(0x3a2a18);
+      invTab.setStrokeStyle(2, 0x8a6a3a);
+      spellTab.setFillStyle(0x1a1510);
+      spellTab.setStrokeStyle(2, 0x5a4a38);
+      invText.setColor('#ffd700');
+      spellText.setColor('#8a7a5a');
       // Mostrar inventario, ocultar hechizos
       this.inventory.setVisible(true);
       this.spellGrid.setVisible(false);
@@ -439,10 +443,12 @@ export class UIScene extends Phaser.Scene {
 
     spellTab.on('pointerdown', () => {
       this.activeTab = 'spells';
-      spellTab.setFillStyle(0x4a3728);
-      invTab.setFillStyle(0x2a2a2a);
-      spellText.setColor('#ffffff');
-      invText.setColor('#888888');
+      spellTab.setFillStyle(0x3a2a18);
+      spellTab.setStrokeStyle(2, 0x8a6a3a);
+      invTab.setFillStyle(0x1a1510);
+      invTab.setStrokeStyle(2, 0x5a4a38);
+      spellText.setColor('#ffd700');
+      invText.setColor('#8a7a5a');
       // Mostrar hechizos, ocultar inventario
       this.inventory.setVisible(false);
       this.spellGrid.setVisible(true);
