@@ -26,13 +26,13 @@ export class MiniMap {
 
     this.container = scene.add.container(config.x, config.y);
 
-    // Fondo del minimapa
+    // Fondo del minimapa - estilo pergamino/mapa antiguo
     this.background = scene.add.rectangle(
       config.width / 2,
       config.height / 2,
       config.width,
       config.height,
-      0x1a3a1a
+      0x2a3a2a
     );
     this.container.add(this.background);
 
@@ -41,26 +41,52 @@ export class MiniMap {
     this.container.add(this.mapGraphics);
     this.drawTerrain();
 
-    // Punto del jugador
+    // Punto del jugador (más visible)
     this.playerDot = scene.add.rectangle(
       config.width / 2,
       config.height / 2,
-      4,
-      4,
-      0xffffff
+      5,
+      5,
+      0xffd700
     );
+    this.playerDot.setStrokeStyle(1, 0xaa8800);
     this.container.add(this.playerDot);
 
-    // Borde decorativo
+    // Borde exterior medieval
     this.border = scene.add.rectangle(
       config.width / 2,
       config.height / 2,
       config.width,
       config.height
     );
-    this.border.setStrokeStyle(2, 0x4a3728);
-    this.border.setFillStyle();
+    this.border.setStrokeStyle(3, 0x5a4a38);
+    this.border.setFillStyle(0x000000, 0);
     this.container.add(this.border);
+
+    // Borde interior
+    const innerBorder = scene.add.rectangle(
+      config.width / 2,
+      config.height / 2,
+      config.width - 4,
+      config.height - 4
+    );
+    innerBorder.setStrokeStyle(1, 0x3a2a18);
+    innerBorder.setFillStyle(0x000000, 0);
+    this.container.add(innerBorder);
+
+    // Esquinas decorativas del minimapa
+    const cornerSize = 8;
+    const corners = [
+      { x: 2, y: 2 },
+      { x: config.width - 2, y: 2 },
+      { x: 2, y: config.height - 2 },
+      { x: config.width - 2, y: config.height - 2 }
+    ];
+    corners.forEach(corner => {
+      const dec = scene.add.rectangle(corner.x, corner.y, cornerSize, cornerSize, 0x8a6a3a);
+      dec.setStrokeStyle(1, 0x5a4a2a);
+      this.container.add(dec);
+    });
   }
 
   private drawTerrain(): void {

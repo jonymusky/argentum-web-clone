@@ -50,24 +50,24 @@ export class InventoryGrid {
       const x = col * (slotSize + slotPadding!);
       const y = row * (slotSize + slotPadding!);
 
-      // Slot background
+      // Slot background - estilo medieval oscuro
       const slot = this.scene.add.rectangle(
         x + slotSize / 2,
         y + slotSize / 2,
         slotSize,
         slotSize,
-        0x2a2a2a
+        0x1a1510
       );
-      slot.setStrokeStyle(1, 0x4a4a4a);
+      slot.setStrokeStyle(2, 0x5a4a38);
       slot.setInteractive();
 
-      // Hover effects
+      // Hover effects - estilo dorado medieval
       slot.on('pointerover', () => {
-        slot.setStrokeStyle(2, 0x888888);
+        slot.setStrokeStyle(2, 0xffd700);
         this.showItemTooltip(i);
       });
       slot.on('pointerout', () => {
-        slot.setStrokeStyle(1, 0x4a4a4a);
+        slot.setStrokeStyle(2, 0x5a4a38);
         this.hideItemTooltip();
       });
 
@@ -81,15 +81,15 @@ export class InventoryGrid {
       this.itemIcons.push(null);
       this.itemBorders.push(null);
 
-      // Item quantity text
+      // Item quantity text - estilo medieval
       const text = this.scene.add.text(
         x + slotSize - 4,
         y + slotSize - 4,
         '',
         {
-          fontFamily: 'Arial',
+          fontFamily: 'Georgia, serif',
           fontSize: '10px',
-          color: '#ffffff',
+          color: '#ffd700',
           stroke: '#000000',
           strokeThickness: 2
         }

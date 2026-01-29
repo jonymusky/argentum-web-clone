@@ -36,28 +36,38 @@ export class ChatBox {
 
     this.container = scene.add.container(config.x, config.y);
 
-    // Fondo semi-transparente (área de mensajes)
+    // Fondo semi-transparente estilo medieval (área de mensajes)
     const messagesHeight = config.height - this.INPUT_HEIGHT - 5;
     this.background = scene.add.rectangle(
       config.width / 2,
       messagesHeight / 2,
       config.width,
       messagesHeight,
-      0x000000,
-      0.7
+      0x0a0805,
+      0.85
     );
     this.container.add(this.background);
 
-    // Borde del área de mensajes
-    const border = scene.add.rectangle(
+    // Borde medieval del área de mensajes (doble línea)
+    const outerBorder = scene.add.rectangle(
       config.width / 2,
       messagesHeight / 2,
       config.width,
       messagesHeight
     );
-    border.setStrokeStyle(1, 0x333333);
-    border.setFillStyle();
-    this.container.add(border);
+    outerBorder.setStrokeStyle(2, 0x5a4a38);
+    outerBorder.setFillStyle(0x000000, 0);
+    this.container.add(outerBorder);
+
+    const innerBorder = scene.add.rectangle(
+      config.width / 2,
+      messagesHeight / 2,
+      config.width - 4,
+      messagesHeight - 4
+    );
+    innerBorder.setStrokeStyle(1, 0x3a2a18);
+    innerBorder.setFillStyle(0x000000, 0);
+    this.container.add(innerBorder);
 
     // Crear input HTML
     this.createInputElement();
@@ -87,13 +97,13 @@ export class ChatBox {
       width: ${this.config.width - 10}px;
       height: ${this.INPUT_HEIGHT}px;
       font-size: 12px;
-      background: #1a1a1a;
-      color: #ffffff;
-      border: 1px solid #333333;
-      border-radius: 2px;
+      background: #0a0805;
+      color: #c0a080;
+      border: 2px solid #5a4a38;
+      border-radius: 0;
       outline: none;
-      font-family: Arial, sans-serif;
-      padding: 0 5px;
+      font-family: Georgia, serif;
+      padding: 0 8px;
       box-sizing: border-box;
     `;
 

@@ -28,27 +28,27 @@ export class StatBar {
     this.scene = scene;
     this.config = config;
 
-    // Fondo
+    // Fondo oscuro medieval
     this.background = scene.add.rectangle(
       config.x,
       config.y,
       config.width,
       config.height,
-      config.backgroundColor || 0x333333
+      config.backgroundColor || 0x1a1510
     );
     this.background.setOrigin(0);
 
-    // Relleno
+    // Relleno con gradiente simulado (más oscuro en los bordes)
     this.fill = scene.add.rectangle(
-      config.x + 1,
-      config.y + 1,
-      config.width - 2,
-      config.height - 2,
+      config.x + 2,
+      config.y + 2,
+      config.width - 4,
+      config.height - 4,
       config.fillColor
     );
     this.fill.setOrigin(0);
 
-    // Borde
+    // Borde exterior medieval (color bronce/dorado)
     this.border = scene.add.rectangle(
       config.x,
       config.y,
@@ -56,35 +56,48 @@ export class StatBar {
       config.height
     );
     this.border.setOrigin(0);
-    this.border.setStrokeStyle(1, config.borderColor || 0x666666);
-    this.border.setFillStyle();
+    this.border.setStrokeStyle(2, config.borderColor || 0x5a4a38);
+    this.border.setFillStyle(0x000000, 0);
 
-    // Label (nombre de la barra)
+    // Borde interior para efecto biselado
+    const innerBorder = scene.add.rectangle(
+      config.x + 1,
+      config.y + 1,
+      config.width - 2,
+      config.height - 2
+    );
+    innerBorder.setOrigin(0);
+    innerBorder.setStrokeStyle(1, 0x3a2a18);
+    innerBorder.setFillStyle(0x000000, 0);
+
+    // Label (nombre de la barra) - estilo medieval
     if (config.label) {
       this.label = scene.add.text(
         config.x - 5,
         config.y + config.height / 2,
         config.label,
         {
-          fontFamily: 'Arial',
+          fontFamily: 'Georgia, serif',
           fontSize: '10px',
-          color: '#aaaaaa'
+          color: '#c0a080'
         }
       );
       this.label.setOrigin(1, 0.5);
     }
 
-    // Texto de valor
+    // Texto de valor - estilo medieval
     if (config.showText) {
       this.text = scene.add.text(
         config.x + config.width / 2,
         config.y + config.height / 2,
         '',
         {
-          fontFamily: 'Arial',
+          fontFamily: 'Georgia, serif',
           fontSize: '10px',
           color: '#ffffff',
-          fontStyle: 'bold'
+          fontStyle: 'bold',
+          stroke: '#000000',
+          strokeThickness: 2
         }
       );
       this.text.setOrigin(0.5);
@@ -96,9 +109,9 @@ export class StatBar {
     this.maxValue = max;
 
     const percentage = Math.max(0, Math.min(1, current / max));
-    const fillWidth = (this.config.width - 2) * percentage;
+    const fillWidth = (this.config.width - 4) * percentage;
 
-    this.fill.setSize(fillWidth, this.config.height - 2);
+    this.fill.setSize(fillWidth, this.config.height - 4);
 
     if (this.text) {
       this.text.setText(`${Math.floor(current)}/${Math.floor(max)}`);
@@ -106,11 +119,8 @@ export class StatBar {
   }
 
   setPosition(x: number, y: number): void {
-    const dx = x - this.config.x;
-    const dy = y - this.config.y;
-
     this.background.setPosition(x, y);
-    this.fill.setPosition(x + 1, y + 1);
+    this.fill.setPosition(x + 2, y + 2);
     this.border.setPosition(x, y);
 
     if (this.text) {

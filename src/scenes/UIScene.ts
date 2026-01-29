@@ -125,41 +125,75 @@ export class UIScene extends Phaser.Scene {
     const { UI, COLORS } = GAME_CONFIG;
     const sidebarX = startX;
 
-    // Fondo del sidebar
+    // ============ FONDO MEDIEVAL DEL SIDEBAR ============
+    // Fondo principal oscuro
     this.sidebarBg = this.add.rectangle(
       sidebarX + UI.SIDEBAR_WIDTH / 2,
       height / 2,
       UI.SIDEBAR_WIDTH,
       height,
-      0x1a1a1a
+      0x1a1510
     );
-    this.sidebarBg.setStrokeStyle(2, 0x4a3728);
 
-    let currentY = 10;
+    // Borde decorativo medieval (doble línea)
+    const outerBorder = this.add.rectangle(
+      sidebarX + UI.SIDEBAR_WIDTH / 2,
+      height / 2,
+      UI.SIDEBAR_WIDTH - 2,
+      height - 2
+    );
+    outerBorder.setStrokeStyle(3, 0x5a4a38);
+    outerBorder.setFillStyle(0x000000, 0);
 
-    // ============ NOMBRE Y NIVEL ============
+    const innerBorder = this.add.rectangle(
+      sidebarX + UI.SIDEBAR_WIDTH / 2,
+      height / 2,
+      UI.SIDEBAR_WIDTH - 8,
+      height - 8
+    );
+    innerBorder.setStrokeStyle(1, 0x3a2a18);
+    innerBorder.setFillStyle(0x000000, 0);
+
+    // Esquinas decorativas
+    const cornerSize = 12;
+    const corners = [
+      { x: sidebarX + 6, y: 6 },
+      { x: sidebarX + UI.SIDEBAR_WIDTH - 6, y: 6 },
+      { x: sidebarX + 6, y: height - 6 },
+      { x: sidebarX + UI.SIDEBAR_WIDTH - 6, y: height - 6 }
+    ];
+    corners.forEach(corner => {
+      const dec = this.add.rectangle(corner.x, corner.y, cornerSize, cornerSize, 0x8a6a3a);
+      dec.setStrokeStyle(1, 0x5a4a2a);
+    });
+
+    let currentY = 15;
+
+    // ============ NOMBRE Y NIVEL (estilo medieval) ============
     this.nameText = this.add.text(
       sidebarX + UI.SIDEBAR_WIDTH / 2,
       currentY,
       this.playerStats.name,
       {
-        fontFamily: 'Arial',
-        fontSize: '16px',
-        color: COLORS.TEXT_GOLD,
-        fontStyle: 'bold'
+        fontFamily: 'Georgia, "Times New Roman", serif',
+        fontSize: '18px',
+        color: '#ffd700',
+        fontStyle: 'bold',
+        stroke: '#000000',
+        strokeThickness: 2
       }
     );
     this.nameText.setOrigin(0.5, 0);
-    currentY += 25;
+    currentY += 28;
 
     this.levelText = this.add.text(
       sidebarX + UI.SIDEBAR_WIDTH / 2,
       currentY,
-      `Nivel ${this.playerStats.level}`,
+      `— Nivel ${this.playerStats.level} —`,
       {
-        fontFamily: 'Arial',
-        fontSize: '14px',
-        color: COLORS.TEXT_WHITE
+        fontFamily: 'Georgia, serif',
+        fontSize: '13px',
+        color: '#c0a080'
       }
     );
     this.levelText.setOrigin(0.5, 0);
