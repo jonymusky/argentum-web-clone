@@ -150,14 +150,17 @@ export function calculateHpRegen(player: Player): number {
 
 /**
  * Calcular regeneración de Mana para un jugador
+ * Regeneración base muy baja para que meditar valga la pena
  */
 export function calculateManaRegen(player: Player): number {
   const classModifier = CLASS_MODIFIERS[player.class] || CLASS_MODIFIERS['warrior'];
 
+  // Regen base mucho más conservador
+  // Base 1 + pequeño bonus por inteligencia (máx ~3 mana/tick)
   let regen = GAME_CONSTANTS.BASE_MANA_REGEN +
-    (player.intelligence * GAME_CONSTANTS.INTELLIGENCE_MANA_BONUS);
+    (player.intelligence * GAME_CONSTANTS.INTELLIGENCE_MANA_BONUS * 0.1);
 
-  // Multiplicador de clase (magos regeneran más)
+  // Multiplicador de clase (magos regeneran más, pero no tanto)
   regen *= classModifier.manaRegen;
 
   // Penalización si sed está baja (sed afecta más al mana)
@@ -165,7 +168,8 @@ export function calculateManaRegen(player: Player): number {
     regen *= 0.3;
   }
 
-  return Math.floor(regen);
+  // Cap máximo de regeneración pasiva (sin meditar)
+  return Math.min(3, Math.floor(regen));
 }
 
 /**

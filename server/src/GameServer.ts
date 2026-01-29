@@ -62,7 +62,7 @@ export class GameServer {
   private lastAttackTime: Map<string, number> = new Map(); // Para cooldown de ataques
   private lastCombatTime: Map<string, number> = new Map(); // Para saber si está en combate
   private meditatingPlayers: Map<string, number> = new Map(); // Jugadores meditando (socketId -> timestamp inicio)
-  private readonly MEDITATION_MANA_MULTIPLIER = 2; // Multiplicador de regeneración de maná al meditar (x2)
+  private readonly MEDITATION_MANA_MULTIPLIER = 5; // Multiplicador de regeneración de maná al meditar (x5)
 
   // Game loop timers
   private regenTimer: NodeJS.Timeout | null = null;
