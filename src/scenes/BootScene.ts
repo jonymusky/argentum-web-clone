@@ -74,6 +74,43 @@ export class BootScene extends Phaser.Scene {
 
     const progressBar = this.add.graphics();
 
+    // Texto de porcentaje
+    const percentText = this.add.text(centerX, centerY + 65, '0%', {
+      fontFamily: 'Georgia, serif',
+      fontSize: '12px',
+      color: '#ffd700',
+      stroke: '#000000',
+      strokeThickness: 2
+    });
+    percentText.setOrigin(0.5);
+
+    // Partículas decorativas flotantes
+    const particles: Phaser.GameObjects.Text[] = [];
+    const particleChars = ['✦', '✧', '⚜', '•'];
+    for (let i = 0; i < 8; i++) {
+      const x = centerX - 180 + Math.random() * 360;
+      const y = centerY + 100 + Math.random() * 40;
+      const char = particleChars[i % particleChars.length];
+      const particle = this.add.text(x, y, char, {
+        fontFamily: 'Georgia, serif',
+        fontSize: '12px',
+        color: '#8a6a3a'
+      });
+      particle.setAlpha(0.3 + Math.random() * 0.4);
+      particles.push(particle);
+
+      // Animación de flotación suave
+      this.tweens.add({
+        targets: particle,
+        y: y - 10 - Math.random() * 10,
+        alpha: 0.2,
+        duration: 1500 + Math.random() * 1000,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut'
+      });
+    }
+
     this.load.on('progress', (value: number) => {
       progressBar.clear();
       // Gradiente simulado para la barra
@@ -81,12 +118,16 @@ export class BootScene extends Phaser.Scene {
       progressBar.fillRect(centerX - 155, centerY + 55, 310 * value, 20);
       progressBar.fillStyle(0xffd700, 1);
       progressBar.fillRect(centerX - 155, centerY + 55, 310 * value, 10);
+      // Actualizar porcentaje
+      percentText.setText(`${Math.round(value * 100)}%`);
     });
 
     this.load.on('complete', () => {
       progressBar.destroy();
       progressBox.destroy();
       loadingText.destroy();
+      percentText.destroy();
+      particles.forEach(p => p.destroy());
     });
 
     this.load.on('loaderror', (file: Phaser.Loader.File) => {

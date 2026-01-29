@@ -172,20 +172,20 @@ export class ChatBox {
 
     switch (message.type) {
       case 'system':
-        color = '#00ffff';
-        prefix = '>> ';
+        color = '#66dddd';
+        prefix = '📢 ';
         break;
       case 'whisper':
-        color = '#ff00ff';
-        prefix = `[${message.playerName}] te susurra: `;
+        color = '#dd88dd';
+        prefix = `🔔 [${message.playerName}] susurra: `;
         break;
       case 'global':
-        color = '#ffff00';
-        prefix = `[Global] ${message.playerName}: `;
+        color = '#dddd66';
+        prefix = `🌍 [${message.playerName}]: `;
         break;
       default:
-        color = '#ffffff';
-        prefix = `${message.playerName}: `;
+        color = '#dddddd';
+        prefix = `💬 ${message.playerName}: `;
     }
 
     // No duplicar el nombre si ya está en el prefijo
@@ -240,7 +240,7 @@ export class ChatBox {
       const y = 5 + displayIndex * this.lineHeight;
 
       const text = this.scene.add.text(5, y, msg.text, {
-        fontFamily: 'Arial',
+        fontFamily: 'Georgia, serif',
         fontSize: '11px',
         color: msg.color,
         wordWrap: { width: this.config.width - 10 }
@@ -252,23 +252,27 @@ export class ChatBox {
   }
 
   addSystemMessage(text: string): void {
-    this.addMessage(`>> ${text}`, '#00ffff');
+    this.addMessage(`📢 ${text}`, '#66dddd');
   }
 
   addErrorMessage(text: string): void {
-    this.addMessage(text, '#ff0000');
+    this.addMessage(`⚠ ${text}`, '#ff6666');
   }
 
   addPlayerMessage(playerName: string, text: string): void {
-    this.addMessage(`${playerName}: ${text}`, '#ffffff');
+    this.addMessage(`💬 ${playerName}: ${text}`, '#dddddd');
   }
 
   addWhisper(fromPlayer: string, text: string): void {
-    this.addMessage(`[${fromPlayer}] te susurra: ${text}`, '#ff00ff');
+    this.addMessage(`🔔 [${fromPlayer}] susurra: ${text}`, '#dd88dd');
   }
 
   addGuildMessage(playerName: string, text: string): void {
-    this.addMessage(`[Clan] ${playerName}: ${text}`, '#00ff00');
+    this.addMessage(`👥 [Clan] ${playerName}: ${text}`, '#66dd66');
+  }
+
+  addCombatMessage(text: string): void {
+    this.addMessage(`⚔ ${text}`, '#ff8844');
   }
 
   isInputActive(): boolean {

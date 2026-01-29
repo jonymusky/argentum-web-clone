@@ -2488,24 +2488,44 @@ export class GameScene extends Phaser.Scene {
   }
 
   private showPlayerDamageText(damage: number): void {
+    // Estilo medieval para daño al jugador
     const text = this.add.text(this.player.x, this.player.y - 30, `-${damage}`, {
-      fontFamily: 'Arial',
-      fontSize: '16px',
-      color: '#ff0000',
-      stroke: '#000000',
-      strokeThickness: 3
+      fontFamily: 'Georgia, "Times New Roman", serif',
+      fontSize: '18px',
+      color: '#ff4444',
+      stroke: '#220000',
+      strokeThickness: 4,
+      fontStyle: 'bold'
     });
     text.setOrigin(0.5);
     text.setDepth(100);
 
+    // Efecto de escala inicial
+    text.setScale(0.3);
     this.tweens.add({
       targets: text,
-      y: this.player.y - 70,
-      alpha: 0,
-      duration: 800,
-      ease: 'Power2',
-      onComplete: () => text.destroy()
+      scale: 1.3,
+      duration: 120,
+      ease: 'Back.out',
+      onComplete: () => {
+        this.tweens.add({
+          targets: text,
+          y: this.player.y - 80,
+          alpha: 0,
+          scale: 0.9,
+          duration: 900,
+          ease: 'Power2',
+          onComplete: () => text.destroy()
+        });
+      }
     });
+
+    // Efecto de pantalla roja (flash)
+    this.cameras.main.flash(150, 100, 0, 0, true);
+
+    // Screen shake proporcional al daño
+    const shakeIntensity = Math.min(0.01 + damage * 0.0005, 0.03);
+    this.cameras.main.shake(150, shakeIntensity);
   }
 
   private playerDeath(): void {
@@ -2520,9 +2540,19 @@ export class GameScene extends Phaser.Scene {
     // Desactivar input
     this.inputEnabled = false;
 
+    // Efecto de muerte - flash blanco seguido de fade
+    this.cameras.main.flash(300, 255, 255, 255);
+
     // Efecto de muerte
     this.player.setTint(0x444444);
-    this.cameras.main.fadeOut(1000, 0, 0, 0);
+
+    // Screen shake fuerte
+    this.cameras.main.shake(500, 0.02);
+
+    // Fade después del flash
+    this.time.delayedCall(300, () => {
+      this.cameras.main.fadeOut(1000, 0, 0, 0);
+    });
 
     this.cameras.main.once('camerafadeoutcomplete', () => {
       // Restaurar HP y posición
