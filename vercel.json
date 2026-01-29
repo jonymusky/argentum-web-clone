@@ -12,6 +12,14 @@
     {
       "source": "/api/:path*",
       "destination": "/api/:path*"
+    },
+    {
+      "source": "/en",
+      "destination": "/en/index.html"
+    },
+    {
+      "source": "/pt",
+      "destination": "/pt/index.html"
     }
   ],
   "headers": [

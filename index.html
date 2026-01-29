@@ -1,35 +1,366 @@
 <!DOCTYPE html>
 <html lang="es">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Argentum Online Web</title>
-    <style>
-      * {
-        margin: 0;
-        padding: 0;
-        box-sizing: border-box;
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Argentum Online Web - El Legendario MMORPG Argentino Renace</title>
+  <meta name="description" content="Revive la leyenda del Argentum Online en tu navegador. El clásico MMORPG argentino que marcó una generación, ahora disponible gratis y sin descargas.">
+  <meta name="keywords" content="argentum online, ao, mmorpg, juego online, rpg argentino, juego gratis, navegador">
+  <meta name="author" content="Argentum Web Team">
+  <meta name="robots" content="index, follow">
+
+  <!-- Open Graph / Facebook -->
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://argentum-web.vercel.app/">
+  <meta property="og:title" content="Argentum Online Web - El Legendario MMORPG Argentino">
+  <meta property="og:description" content="Revive la leyenda del Argentum Online en tu navegador. El clásico MMORPG argentino, ahora gratis y sin descargas.">
+  <meta property="og:image" content="/assets/landing/og-image.jpg">
+
+  <!-- Twitter -->
+  <meta property="twitter:card" content="summary_large_image">
+  <meta property="twitter:url" content="https://argentum-web.vercel.app/">
+  <meta property="twitter:title" content="Argentum Online Web">
+  <meta property="twitter:description" content="Revive la leyenda del Argentum Online en tu navegador.">
+
+  <!-- Hreflang for SEO -->
+  <link rel="alternate" hreflang="es" href="https://argentum-web.vercel.app/">
+  <link rel="alternate" hreflang="en" href="https://argentum-web.vercel.app/en/">
+  <link rel="alternate" hreflang="pt" href="https://argentum-web.vercel.app/pt/">
+  <link rel="alternate" hreflang="x-default" href="https://argentum-web.vercel.app/">
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" href="/assets/favicon.png">
+
+  <!-- Canonical -->
+  <link rel="canonical" href="https://argentum-web.vercel.app/">
+
+  <!-- Styles -->
+  <link rel="stylesheet" href="/src/landing/landing.css">
+</head>
+<body>
+  <!-- Header -->
+  <header class="header">
+    <a href="/" class="logo">⚔️ Argentum Online</a>
+    <nav class="nav">
+      <a href="#caracteristicas">Características</a>
+      <a href="#clases">Clases</a>
+      <a href="#historia">Historia</a>
+      <a href="#tributo">Tributo</a>
+      <div class="lang-selector">
+        <a href="/" class="active">ES</a>
+        <a href="/en/">EN</a>
+        <a href="/pt/">PT</a>
+      </div>
+    </nav>
+  </header>
+
+  <!-- Hero Section -->
+  <section class="hero">
+    <h1 class="hero-title animate-in">ARGENTUM ONLINE</h1>
+    <p class="hero-subtitle animate-in delay-1">WEB EDITION</p>
+    <p class="hero-tagline animate-in delay-2">
+      El legendario MMORPG argentino que marcó a toda una generación renace en tu navegador.
+      Sin descargas. Sin instalaciones. Solo aventura pura.
+    </p>
+    <div class="hero-buttons animate-in delay-3">
+      <a href="/game.html" class="btn btn-primary">⚔️ Jugar Ahora</a>
+      <a href="#historia" class="btn btn-secondary">📜 Conocer la Historia</a>
+    </div>
+  </section>
+
+  <!-- Stats Banner -->
+  <div class="stats-banner">
+    <div class="stat-item">
+      <span class="stat-value" id="online-count">--</span>
+      <span class="stat-label">Jugadores Online</span>
+    </div>
+    <div class="stat-item">
+      <span class="stat-value">8</span>
+      <span class="stat-label">Clases Jugables</span>
+    </div>
+    <div class="stat-item">
+      <span class="stat-value">50+</span>
+      <span class="stat-label">Mapas para Explorar</span>
+    </div>
+    <div class="stat-item">
+      <span class="stat-value">100%</span>
+      <span class="stat-label">Gratis</span>
+    </div>
+  </div>
+
+  <!-- Features Section -->
+  <section id="caracteristicas">
+    <h2 class="section-title">Características</h2>
+    <p class="section-subtitle">
+      Todo lo que amabas del Argentum original, reinventado para la era moderna
+    </p>
+    <div class="features-grid">
+      <div class="feature-card">
+        <div class="feature-icon">⚔️</div>
+        <h3 class="feature-title">Combate PvP</h3>
+        <p class="feature-desc">
+          Sistema de combate en tiempo real. Desafía a otros jugadores en duelos épicos
+          o conviértete en criminal si te atreves.
+        </p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">✨</div>
+        <h3 class="feature-title">Sistema de Magia</h3>
+        <p class="feature-desc">
+          Más de 15 hechizos con efectos visuales únicos. Domina el fuego, el hielo,
+          el rayo y las artes arcanas.
+        </p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">🗺️</div>
+        <h3 class="feature-title">Mundo Abierto</h3>
+        <p class="feature-desc">
+          Explora ciudades, bosques, mazmorras y montañas. Cada mapa tiene
+          sus propios secretos y peligros.
+        </p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">👥</div>
+        <h3 class="feature-title">Multijugador</h3>
+        <p class="feature-desc">
+          Conéctate con otros jugadores en tiempo real. Comercia, forma grupos
+          o simplemente charla en el chat global.
+        </p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">📈</div>
+        <h3 class="feature-title">Progresión</h3>
+        <p class="feature-desc">
+          Sistema de niveles y stats clásico. Distribuye puntos de habilidad
+          y personaliza tu personaje.
+        </p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">🎵</div>
+        <h3 class="feature-title">Audio Inmersivo</h3>
+        <p class="feature-desc">
+          Música ambiental única para cada zona y efectos de sonido
+          que te transportarán a tierras de fantasía.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Classes Section -->
+  <section id="clases">
+    <h2 class="section-title">Clases</h2>
+    <p class="section-subtitle">
+      Elige tu camino entre 8 clases únicas, cada una con su propio estilo de juego
+    </p>
+    <div class="classes-grid">
+      <div class="class-card">
+        <div class="class-icon">🗡️</div>
+        <h3 class="class-name">Guerrero</h3>
+        <p class="class-desc">Maestro del combate cuerpo a cuerpo. Alta resistencia y daño físico devastador.</p>
+      </div>
+      <div class="class-card">
+        <div class="class-icon">🔮</div>
+        <h3 class="class-name">Mago</h3>
+        <p class="class-desc">Dominador de las artes arcanas. Hechizos destructivos de gran alcance.</p>
+      </div>
+      <div class="class-card">
+        <div class="class-icon">🛡️</div>
+        <h3 class="class-name">Paladín</h3>
+        <p class="class-desc">Guerrero sagrado. Equilibrio perfecto entre combate y magia curativa.</p>
+      </div>
+      <div class="class-card">
+        <div class="class-icon">✝️</div>
+        <h3 class="class-name">Clérigo</h3>
+        <p class="class-desc">Servidor de los dioses. Especialista en curación y protección divina.</p>
+      </div>
+      <div class="class-card">
+        <div class="class-icon">🗡️</div>
+        <h3 class="class-name">Asesino</h3>
+        <p class="class-desc">Sombra mortal. Ataques críticos letales y maestría en el sigilo.</p>
+      </div>
+      <div class="class-card">
+        <div class="class-icon">🎸</div>
+        <h3 class="class-name">Bardo</h3>
+        <p class="class-desc">Artista versátil. Potencia aliados y debilita enemigos con su música.</p>
+      </div>
+      <div class="class-card">
+        <div class="class-icon">🌿</div>
+        <h3 class="class-name">Druida</h3>
+        <p class="class-desc">Guardián de la naturaleza. Magia elemental y conexión con lo salvaje.</p>
+      </div>
+      <div class="class-card">
+        <div class="class-icon">🏹</div>
+        <h3 class="class-name">Arquero</h3>
+        <p class="class-desc">Tirador experto. Precisión mortal desde la distancia.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- History Section -->
+  <section id="historia" class="history-section">
+    <h2 class="section-title">La Historia del Argentum</h2>
+    <p class="section-subtitle">
+      Un viaje por la leyenda que definió los MMORPGs en Latinoamérica
+    </p>
+    <div class="history-content">
+      <div class="history-text">
+        <p>
+          <span class="highlight">Argentum Online</span> nació en <span class="highlight">1999</span>
+          de la mano de Pablo Márquez, un desarrollador argentino con una visión revolucionaria:
+          crear un MMORPG completamente en español para la comunidad latinoamericana.
+        </p>
+        <p>
+          En una época donde los juegos online eran exclusivamente en inglés y requerían
+          conexiones costosas, el <span class="highlight">AO</span> se convirtió en un fenómeno cultural.
+          Miles de jugadores se conectaban a través de conexiones dial-up para explorar
+          las tierras de este mundo de fantasía medieval.
+        </p>
+        <p>
+          El juego introdujo mecánicas innovadoras para su tiempo: un sistema de
+          <span class="highlight">PvP abierto</span> con consecuencias (el sistema de criminales),
+          <span class="highlight">economía manejada por jugadores</span>, y una comunidad
+          vibrante que creaba sus propias historias y leyendas.
+        </p>
+        <p>
+          Más de dos décadas después, <span class="highlight">Argentum Online Web</span>
+          busca preservar y celebrar ese legado, llevando la esencia del juego original
+          a una nueva generación de aventureros.
+        </p>
+      </div>
+      <div class="history-image">
+        <img src="/assets/landing/ao-classic.png" alt="Argentum Online Clásico"
+             onerror="this.src='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22400%22 height=%22300%22%3E%3Crect fill=%22%231a1510%22 width=%22400%22 height=%22300%22/%3E%3Ctext x=%2250%%22 y=%2250%%22 dominant-baseline=%22middle%22 text-anchor=%22middle%22 fill=%22%23d4a857%22 font-family=%22serif%22 font-size=%2224%22%3EArgentum Online%3C/text%3E%3Ctext x=%2250%%22 y=%2265%%22 dominant-baseline=%22middle%22 text-anchor=%22middle%22 fill=%22%23888%22 font-family=%22serif%22 font-size=%2214%22%3EDesde 1999%3C/text%3E%3C/svg%3E'">
+      </div>
+    </div>
+  </section>
+
+  <!-- Tribute Section -->
+  <section id="tributo" class="tribute-section">
+    <span class="tribute-badge">🏆 HOMENAJE</span>
+    <h2 class="section-title">En Honor al Original</h2>
+    <p class="tribute-text">
+      Este proyecto es un <span class="highlight">homenaje no oficial</span> al Argentum Online original,
+      creado por fans para fans. No estamos afiliados con los creadores originales,
+      pero compartimos su pasión por este legendario juego que marcó nuestra infancia
+      y la de miles de jugadores latinoamericanos.
+    </p>
+    <p class="tribute-text">
+      Agradecemos a <span class="highlight">Pablo Márquez</span> y a todo el equipo original
+      por crear algo que trascendió el tiempo y sigue inspirando a desarrolladores y jugadores
+      hasta el día de hoy.
+    </p>
+    <div class="original-links">
+      <a href="https://github.com/ao-org" target="_blank" rel="noopener" class="original-link">
+        📂 Recursos Originales (GitHub)
+      </a>
+      <a href="https://www.comunidadargentum.com/" target="_blank" rel="noopener" class="original-link">
+        🌐 Comunidad Argentum
+      </a>
+      <a href="https://es.wikipedia.org/wiki/Argentum_Online" target="_blank" rel="noopener" class="original-link">
+        📖 Wikipedia
+      </a>
+    </div>
+  </section>
+
+  <!-- Call to Action -->
+  <section style="text-align: center; padding: 4rem 2rem; background: linear-gradient(to bottom, transparent, rgba(212, 168, 87, 0.1));">
+    <h2 class="section-title">¿Listo para la Aventura?</h2>
+    <p class="section-subtitle" style="margin-bottom: 2rem;">
+      Únete a cientos de jugadores que ya están reviviendo la leyenda
+    </p>
+    <a href="/game.html" class="btn btn-primary" style="font-size: 1.3rem; padding: 1.2rem 3rem;">
+      ⚔️ Comenzar a Jugar
+    </a>
+  </section>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="footer-content">
+      <div class="footer-logo">⚔️ Argentum Online Web</div>
+      <p class="footer-text">
+        Un homenaje al legendario MMORPG argentino. Proyecto de código abierto creado con ❤️
+      </p>
+      <div class="footer-links">
+        <a href="https://github.com/jonymusky/argentum-web-clone" target="_blank" rel="noopener">GitHub</a>
+        <a href="/game.html">Jugar</a>
+        <a href="#caracteristicas">Características</a>
+        <a href="#tributo">Créditos</a>
+      </div>
+      <p class="footer-copyright">
+        © 2024 Argentum Online Web. Este es un proyecto fan-made no oficial.
+        Argentum Online es una marca registrada de sus respectivos propietarios.
+      </p>
+    </div>
+  </footer>
+
+  <!-- Sound Toggle -->
+  <button class="sound-toggle muted" id="sound-toggle" title="Activar música">
+    🔇
+  </button>
+
+  <!-- Audio -->
+  <audio id="bg-music" loop preload="none">
+    <source src="/assets/music/landing.mp3" type="audio/mpeg">
+  </audio>
+
+  <script>
+    // Sound toggle
+    const soundToggle = document.getElementById('sound-toggle');
+    const bgMusic = document.getElementById('bg-music');
+    let isMuted = true;
+
+    soundToggle.addEventListener('click', () => {
+      isMuted = !isMuted;
+      if (isMuted) {
+        bgMusic.pause();
+        soundToggle.textContent = '🔇';
+        soundToggle.classList.add('muted');
+        soundToggle.title = 'Activar música';
+      } else {
+        bgMusic.volume = 0.3;
+        bgMusic.play().catch(() => {});
+        soundToggle.textContent = '🔊';
+        soundToggle.classList.remove('muted');
+        soundToggle.title = 'Silenciar música';
       }
-      body {
-        background-color: #000;
-        display: flex;
-        justify-content: center;
-        align-items: center;
-        min-height: 100vh;
-        overflow: hidden;
+    });
+
+    // Fetch online players count
+    async function updateOnlineCount() {
+      try {
+        const response = await fetch('/api/stats');
+        const data = await response.json();
+        document.getElementById('online-count').textContent = data.online || '0';
+      } catch {
+        document.getElementById('online-count').textContent = '0';
       }
-      #game-container {
-        image-rendering: pixelated;
-        image-rendering: crisp-edges;
-      }
-      canvas {
-        image-rendering: pixelated;
-        image-rendering: crisp-edges;
-      }
-    </style>
-  </head>
-  <body>
-    <div id="game-container"></div>
-    <script type="module" src="/src/main.ts"></script>
-  </body>
+    }
+    updateOnlineCount();
+    setInterval(updateOnlineCount, 30000);
+
+    // Smooth scroll for anchor links
+    document.querySelectorAll('a[href^="#"]').forEach(anchor => {
+      anchor.addEventListener('click', function (e) {
+        e.preventDefault();
+        const target = document.querySelector(this.getAttribute('href'));
+        if (target) {
+          target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+    });
+
+    // Animate elements on scroll
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('animate-in');
+        }
+      });
+    }, { threshold: 0.1 });
+
+    document.querySelectorAll('.feature-card, .class-card').forEach(el => {
+      observer.observe(el);
+    });
+  </script>
+</body>
 </html>
