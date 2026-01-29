@@ -204,6 +204,11 @@ export interface ItemPickupData {
   mapId: number;
   x: number;
   y: number;
+  // Item info for server-side tracking
+  itemId?: number;
+  quantity?: number;
+  itemType?: string; // 'gold', 'potion', 'weapon', etc.
+  goldValue?: number; // For gold items, the total value
 }
 
 export interface SpellCastData {

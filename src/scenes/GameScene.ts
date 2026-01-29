@@ -1815,8 +1815,16 @@ export class GameScene extends Phaser.Scene {
 
     worldItem.pickedUp = true;
 
-    // Notificar al servidor que recogimos el item
-    socketManager.sendItemPickup(this.currentMapId, worldItem.spawn.x, worldItem.spawn.y);
+    // Calculate gold value if it's a gold item
+    const goldValue = itemDef.type === 'gold' ? worldItem.spawn.quantity * itemDef.value : undefined;
+
+    // Notificar al servidor que recogimos el item (con toda la info)
+    socketManager.sendItemPickup(this.currentMapId, worldItem.spawn.x, worldItem.spawn.y, {
+      itemId: worldItem.spawn.itemId,
+      quantity: worldItem.spawn.quantity,
+      itemType: itemDef.type,
+      goldValue
+    });
 
     // Animación de recogida
     this.tweens.add({

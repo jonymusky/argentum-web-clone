@@ -517,9 +517,19 @@ class SocketManager {
     this.socket!.emit('chat:send', trimmed);
   }
 
-  sendItemPickup(mapId: number, x: number, y: number): void {
+  sendItemPickup(mapId: number, x: number, y: number, itemInfo?: { itemId: number; quantity: number; itemType: string; goldValue?: number }): void {
     if (!this.canSend()) return;
-    this.socket!.emit('item:pickup', { mapId, x, y });
+    this.socket!.emit('item:pickup', {
+      mapId,
+      x,
+      y,
+      ...(itemInfo && {
+        itemId: itemInfo.itemId,
+        quantity: itemInfo.quantity,
+        itemType: itemInfo.itemType,
+        goldValue: itemInfo.goldValue
+      })
+    });
   }
 
   sendSpellCast(data: SpellCastData): void {

@@ -826,7 +826,31 @@ export class GameServer {
       playerId: socket.id
     });
 
-    gameLogger.debug(`${player.name} recogió item en mapa ${data.mapId}`);
+    // Update player state based on item type
+    if (data.itemType === 'gold' && data.goldValue) {
+      player.gold += data.goldValue;
+      gameLogger.info(`${player.name} recogió ${data.goldValue} oro (total: ${player.gold})`);
+    } else if (data.itemId && data.quantity) {
+      // Add to inventory
+      const existingSlot = player.inventory.findIndex(item => item.itemId === data.itemId);
+      if (existingSlot >= 0) {
+        player.inventory[existingSlot].quantity += data.quantity;
+      } else {
+        // Find first empty slot
+        const emptySlot = player.inventory.length;
+        if (emptySlot < 20) { // Max 20 inventory slots
+          player.inventory.push({
+            itemId: data.itemId,
+            quantity: data.quantity,
+            slot: emptySlot
+          });
+        }
+      }
+      gameLogger.info(`${player.name} recogió item ${data.itemId} x${data.quantity}`);
+    }
+
+    // Mark player as dirty for auto-save
+    player.updatePosition(player.x, player.y, player.direction); // This sets _dirty = true
   }
 
   private handleSpellCast(socket: TypedSocket, data: SpellCastData): void {
