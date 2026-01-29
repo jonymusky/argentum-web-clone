@@ -35,6 +35,9 @@ export class OptionsPanel {
     this.container = scene.add.container(config.x, config.y);
     this.container.setDepth(1000);
 
+    // Enable drag input for sliders
+    scene.input.setDraggable([]);
+
     this.createPanel(config.width, config.height);
     this.loadSavedSettings();
     this.hide();
@@ -176,13 +179,17 @@ export class OptionsPanel {
     const fill = slider.fill;
     const handle = slider.handle;
 
-    bg.setInteractive();
-    handle.setInteractive({ draggable: true });
+    // Make background clickable
+    bg.setInteractive({ useHandCursor: true });
 
-    const updateSlider = (x: number) => {
+    // Make handle draggable
+    handle.setInteractive({ useHandCursor: true, draggable: true });
+    this.scene.input.setDraggable(handle);
+
+    const updateSlider = (localX: number) => {
       const minX = bg.x - bg.width / 2;
       const maxX = bg.x + bg.width / 2;
-      const clampedX = Phaser.Math.Clamp(x, minX, maxX);
+      const clampedX = Phaser.Math.Clamp(localX, minX, maxX);
       const value = (clampedX - minX) / bg.width;
 
       handle.x = clampedX;
@@ -192,14 +199,16 @@ export class OptionsPanel {
       onChange(value);
     };
 
+    // Click on background to set position
     bg.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       const localX = pointer.x - this.container.x;
       updateSlider(localX);
     });
 
-    handle.on('drag', (pointer: Phaser.Input.Pointer) => {
-      const localX = pointer.x - this.container.x;
-      updateSlider(localX);
+    // Drag handle
+    handle.on('drag', (pointer: Phaser.Input.Pointer, dragX: number) => {
+      // dragX is already in local coordinates relative to parent
+      updateSlider(dragX);
     });
   }
 
