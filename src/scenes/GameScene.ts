@@ -1294,17 +1294,46 @@ export class GameScene extends Phaser.Scene {
   }
 
   private createTree(x: number, y: number): void {
-    // Tronco
-    const trunk = this.add.rectangle(x + 16, y + 28, 14, 24, 0x5a3a2a);
+    // Sombra del árbol
+    const shadow = this.add.ellipse(x + 16, y + 40, 40, 20, 0x000000, 0.25);
+    shadow.setDepth(4);
+    this.mapObjects.push(shadow);
+
+    // Tronco con textura
+    const trunkDark = this.add.rectangle(x + 14, y + 28, 16, 28, 0x4a2a1a);
+    trunkDark.setDepth(5);
+    this.mapObjects.push(trunkDark);
+
+    const trunk = this.add.rectangle(x + 16, y + 28, 12, 26, 0x5a3a2a);
     trunk.setDepth(5);
     this.mapObjects.push(trunk);
 
-    // Copa (múltiples círculos)
-    const foliage1 = this.add.circle(x + 16, y, 22, 0x2a5a2a);
-    const foliage2 = this.add.circle(x + 6, y + 10, 18, 0x3a6a3a);
-    const foliage3 = this.add.circle(x + 26, y + 10, 18, 0x3a6a3a);
+    // Detalle del tronco (líneas de corteza)
+    const trunkDetail = this.add.rectangle(x + 18, y + 28, 2, 24, 0x6a4a3a);
+    trunkDetail.setDepth(5);
+    this.mapObjects.push(trunkDetail);
 
-    [foliage1, foliage2, foliage3].forEach(f => {
+    // Copa principal (múltiples círculos con variaciones)
+    const foliage1 = this.add.circle(x + 16, y - 4, 24, 0x2a5a2a);
+    foliage1.setStrokeStyle(2, 0x1a4a1a);
+
+    const foliage2 = this.add.circle(x + 4, y + 8, 18, 0x3a6a3a);
+    foliage2.setStrokeStyle(1, 0x2a5a2a);
+
+    const foliage3 = this.add.circle(x + 28, y + 8, 18, 0x3a6a3a);
+    foliage3.setStrokeStyle(1, 0x2a5a2a);
+
+    const foliage4 = this.add.circle(x + 16, y + 6, 16, 0x4a7a4a);
+
+    // Highlights en el follaje
+    const highlight1 = this.add.circle(x + 12, y - 8, 8, 0x5a8a5a);
+    highlight1.setAlpha(0.6);
+
+    const highlight2 = this.add.circle(x + 24, y + 2, 6, 0x5a8a5a);
+    highlight2.setAlpha(0.5);
+
+    const allFoliage = [foliage1, foliage2, foliage3, foliage4, highlight1, highlight2];
+    allFoliage.forEach(f => {
       f.setDepth(6);
       this.mapObjects.push(f);
     });
@@ -1315,14 +1344,28 @@ export class GameScene extends Phaser.Scene {
     this.obstacles.add(collider);
     this.mapObjects.push(collider);
 
-    // Animación de balanceo
+    // Animación de balanceo suave
+    const baseDelay = Math.random() * 1000;
     this.tweens.add({
-      targets: [foliage1, foliage2, foliage3],
-      x: '+=3',
-      duration: 2000 + Math.random() * 1000,
+      targets: allFoliage,
+      x: '+=4',
+      duration: 2500 + Math.random() * 1000,
       yoyo: true,
       repeat: -1,
-      ease: 'Sine.easeInOut'
+      ease: 'Sine.easeInOut',
+      delay: baseDelay
+    });
+
+    // Animación de sombra sincronizada
+    this.tweens.add({
+      targets: shadow,
+      x: '+=2',
+      scaleX: 1.05,
+      duration: 2500 + Math.random() * 1000,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
+      delay: baseDelay
     });
   }
 
@@ -1904,6 +1947,8 @@ export class GameScene extends Phaser.Scene {
     if (!itemDef) return;
 
     worldItem.pickedUp = true;
+    const pickupX = worldItem.sprite.x;
+    const pickupY = worldItem.sprite.y;
 
     // Calculate gold value if it's a gold item
     const goldValue = itemDef.type === 'gold' ? worldItem.spawn.quantity * itemDef.value : undefined;
@@ -1929,6 +1974,66 @@ export class GameScene extends Phaser.Scene {
         worldItem.sprite.destroy();
       }
     });
+
+    // Texto flotante de item recogido - estilo medieval
+    const isGold = itemDef.type === 'gold';
+    const pickupText = this.add.text(
+      pickupX,
+      pickupY - 20,
+      isGold ? `+${worldItem.spawn.quantity * itemDef.value} ✦` : `+${worldItem.spawn.quantity} ${itemDef.name}`,
+      {
+        fontFamily: 'Georgia, "Times New Roman", serif',
+        fontSize: isGold ? '14px' : '11px',
+        color: isGold ? '#ffd700' : '#88ff88',
+        stroke: '#000000',
+        strokeThickness: 2,
+        fontStyle: 'bold'
+      }
+    );
+    pickupText.setOrigin(0.5);
+    pickupText.setDepth(100);
+    pickupText.setScale(0.5);
+
+    this.tweens.add({
+      targets: pickupText,
+      scale: 1.1,
+      duration: 100,
+      ease: 'Back.out',
+      onComplete: () => {
+        this.tweens.add({
+          targets: pickupText,
+          y: pickupY - 60,
+          alpha: 0,
+          scale: 0.8,
+          duration: 800,
+          ease: 'Power2',
+          onComplete: () => pickupText.destroy()
+        });
+      }
+    });
+
+    // Partículas de brillo al recoger
+    for (let i = 0; i < 5; i++) {
+      const angle = (i / 5) * Math.PI * 2;
+      const particle = this.add.text(pickupX, pickupY, '✧', {
+        fontFamily: 'Georgia, serif',
+        fontSize: '10px',
+        color: isGold ? '#ffd700' : '#88ff88'
+      });
+      particle.setOrigin(0.5);
+      particle.setDepth(99);
+
+      this.tweens.add({
+        targets: particle,
+        x: pickupX + Math.cos(angle) * 25,
+        y: pickupY + Math.sin(angle) * 20 - 10,
+        alpha: 0,
+        scale: 0.3,
+        duration: 400,
+        ease: 'Power2',
+        onComplete: () => particle.destroy()
+      });
+    }
 
     // Emitir evento para añadir al inventario
     this.events.emit('item:pickup', {
