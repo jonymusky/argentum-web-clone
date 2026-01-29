@@ -179,45 +179,50 @@ export class InventoryGrid {
       if (itemDef.equipment.magicPower) effectLines.push(`Poder Mágico: +${itemDef.equipment.magicPower}`);
     }
 
-    const tooltipHeight = 60 + (effectLines.length > 0 ? 15 : 0);
+    const tooltipHeight = 65 + (effectLines.length > 0 ? 18 : 0);
 
-    // Fondo del tooltip
-    const tooltipBg = this.scene.add.rectangle(0, 0, 160, tooltipHeight, 0x1a1a1a, 0.95);
-    tooltipBg.setStrokeStyle(2, 0x888888);
+    // Fondo del tooltip - estilo medieval
+    const tooltipBg = this.scene.add.rectangle(0, 0, 170, tooltipHeight, 0x1a1510, 0.95);
+    tooltipBg.setStrokeStyle(2, 0x8a6a3a);
 
-    // Nombre del item
-    const nameText = this.scene.add.text(0, -tooltipHeight/2 + 12, item.name, {
-      fontFamily: 'Arial',
+    // Borde interior
+    const innerBorder = this.scene.add.rectangle(0, 0, 166, tooltipHeight - 4);
+    innerBorder.setStrokeStyle(1, 0x5a4a38);
+    innerBorder.setFillStyle(0x000000, 0);
+
+    // Nombre del item - estilo medieval dorado
+    const nameText = this.scene.add.text(0, -tooltipHeight/2 + 14, item.name, {
+      fontFamily: 'Georgia, serif',
       fontSize: '11px',
-      color: '#ffffff',
+      color: '#ffd700',
       fontStyle: 'bold'
     });
     nameText.setOrigin(0.5);
 
-    // Stats del item
-    const statsLabel = this.scene.add.text(0, -tooltipHeight/2 + 28, statsText, {
-      fontFamily: 'Arial',
+    // Stats del item - estilo medieval
+    const statsLabel = this.scene.add.text(0, -tooltipHeight/2 + 30, statsText, {
+      fontFamily: 'Georgia, serif',
       fontSize: '8px',
-      color: '#aaaaaa'
+      color: '#c0a080'
     });
     statsLabel.setOrigin(0.5);
 
-    // Descripción
-    const descText = this.scene.add.text(0, -tooltipHeight/2 + 42, itemDef.description, {
-      fontFamily: 'Arial',
+    // Descripción - estilo medieval
+    const descText = this.scene.add.text(0, -tooltipHeight/2 + 45, itemDef.description, {
+      fontFamily: 'Georgia, serif',
       fontSize: '8px',
-      color: '#888888'
+      color: '#8a7a5a'
     });
     descText.setOrigin(0.5);
 
-    this.tooltipContainer.add([tooltipBg, nameText, statsLabel, descText]);
+    this.tooltipContainer.add([tooltipBg, innerBorder, nameText, statsLabel, descText]);
 
-    // Agregar efectos si hay
+    // Agregar efectos si hay - estilo medieval verde
     if (effectLines.length > 0) {
-      const effectsText = this.scene.add.text(0, -tooltipHeight/2 + 55, effectLines.join(' | '), {
-        fontFamily: 'Arial',
+      const effectsText = this.scene.add.text(0, -tooltipHeight/2 + 58, effectLines.join(' | '), {
+        fontFamily: 'Georgia, serif',
         fontSize: '8px',
-        color: '#88ff88'
+        color: '#66cc66'
       });
       effectsText.setOrigin(0.5);
       this.tooltipContainer.add(effectsText);

@@ -48,28 +48,28 @@ export class SpellGrid {
       const x = col * (slotSize + slotPadding!);
       const y = row * (slotSize + slotPadding!);
 
-      // Slot background
+      // Slot background - estilo medieval mágico
       const slot = this.scene.add.rectangle(
         x + slotSize / 2,
         y + slotSize / 2,
         slotSize,
         slotSize,
-        0x2a2a2a
+        0x1a1520
       );
-      slot.setStrokeStyle(1, 0x4a4a4a);
+      slot.setStrokeStyle(2, 0x4a3a58);
       slot.setInteractive();
 
-      // Hover effects
+      // Hover effects - estilo mágico púrpura
       slot.on('pointerover', () => {
         if (i !== this.selectedSpellIndex) {
-          slot.setStrokeStyle(2, 0x888888);
+          slot.setStrokeStyle(2, 0x9966ff);
         }
         // Mostrar tooltip
         this.showSpellTooltip(i);
       });
       slot.on('pointerout', () => {
         if (i !== this.selectedSpellIndex) {
-          slot.setStrokeStyle(1, 0x4a4a4a);
+          slot.setStrokeStyle(2, 0x4a3a58);
         }
         this.hideSpellTooltip();
       });
@@ -83,17 +83,17 @@ export class SpellGrid {
       this.slots.push(slot);
       this.spellIcons.push(null);
 
-      // Texto de costo de maná (pequeño en esquina)
+      // Texto de costo de maná (pequeño en esquina) - estilo medieval
       const manaText = this.scene.add.text(
         x + slotSize - 3,
         y + slotSize - 3,
         '',
         {
-          fontFamily: 'Arial',
+          fontFamily: 'Georgia, serif',
           fontSize: '8px',
-          color: '#88aaff',
+          color: '#66aaff',
           stroke: '#000000',
-          strokeThickness: 1
+          strokeThickness: 2
         }
       );
       manaText.setOrigin(1, 1);
@@ -205,36 +205,43 @@ export class SpellGrid {
     const spell = getSpellDefinition(spellId);
     if (!spell) return;
 
-    // Crear tooltip
-    const tooltipBg = this.scene.add.rectangle(0, 0, 150, 60, 0x000000, 0.9);
-    tooltipBg.setStrokeStyle(1, 0x666666);
+    // Crear tooltip - estilo medieval mágico
+    const tooltipBg = this.scene.add.rectangle(0, 0, 160, 70, 0x15101a, 0.95);
+    tooltipBg.setStrokeStyle(2, 0x6a4a8a);
 
-    const nameText = this.scene.add.text(0, -20, spell.name, {
-      fontFamily: 'Arial',
+    // Borde interior mágico
+    const innerBorder = this.scene.add.rectangle(0, 0, 156, 66);
+    innerBorder.setStrokeStyle(1, 0x4a3a5a);
+    innerBorder.setFillStyle(0x000000, 0);
+
+    // Nombre del hechizo - estilo mágico púrpura
+    const nameText = this.scene.add.text(0, -25, `✦ ${spell.name} ✦`, {
+      fontFamily: 'Georgia, serif',
       fontSize: '11px',
-      color: '#ffffff'
+      color: '#cc99ff',
+      fontStyle: 'bold'
     });
     nameText.setOrigin(0.5);
 
-    const statsText = this.scene.add.text(0, 0, `Daño: ${spell.damage} | Maná: ${spell.manaCost}`, {
-      fontFamily: 'Arial',
+    const statsText = this.scene.add.text(0, -5, `Daño: ${spell.damage} | Maná: ${spell.manaCost}`, {
+      fontFamily: 'Georgia, serif',
       fontSize: '9px',
-      color: '#aaaaaa'
+      color: '#9988cc'
     });
     statsText.setOrigin(0.5);
 
     const descText = this.scene.add.text(0, 15, spell.description, {
-      fontFamily: 'Arial',
+      fontFamily: 'Georgia, serif',
       fontSize: '8px',
-      color: '#888888'
+      color: '#7766aa'
     });
     descText.setOrigin(0.5);
 
     this.tooltipContainer = this.scene.add.container(
-      this.config.x - 80,
+      this.config.x - 85,
       this.config.y - 40
     );
-    this.tooltipContainer.add([tooltipBg, nameText, statsText, descText]);
+    this.tooltipContainer.add([tooltipBg, innerBorder, nameText, statsText, descText]);
     this.tooltipContainer.setDepth(1000);
   }
 
