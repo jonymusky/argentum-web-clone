@@ -3047,15 +3047,48 @@ export class GameScene extends Phaser.Scene {
   }
 
   private castProjectileSpell(spell: SpellDefinition, targetX: number, targetY: number): void {
-    const projectile = this.add.circle(this.player.x, this.player.y, 10, spell.effectColor);
-    projectile.setDepth(20);
+    const startX = this.player.x;
+    const startY = this.player.y;
 
-    // Efecto de brillo
-    const glow = this.add.circle(this.player.x, this.player.y, 15, spell.effectColor, 0.4);
+    // Efecto de lanzamiento en el jugador
+    const castEffect = this.add.circle(startX, startY, 20, spell.effectColor, 0.6);
+    castEffect.setDepth(20);
+    this.tweens.add({
+      targets: castEffect,
+      scale: 1.5,
+      alpha: 0,
+      duration: 200,
+      onComplete: () => castEffect.destroy()
+    });
+
+    const projectile = this.add.circle(startX, startY, 12, spell.effectColor);
+    projectile.setDepth(20);
+    projectile.setStrokeStyle(2, 0xffffff, 0.5);
+
+    // Efecto de brillo más grande
+    const glow = this.add.circle(startX, startY, 18, spell.effectColor, 0.3);
     glow.setDepth(19);
 
-    const distance = Phaser.Math.Distance.Between(this.player.x, this.player.y, targetX, targetY);
+    const distance = Phaser.Math.Distance.Between(startX, startY, targetX, targetY);
     const duration = (distance / (spell.projectileSpeed || 300)) * 1000;
+
+    // Trail de partículas
+    const trailInterval = this.time.addEvent({
+      delay: 50,
+      callback: () => {
+        if (!projectile.active) return;
+        const trail = this.add.circle(projectile.x, projectile.y, 6, spell.effectColor, 0.6);
+        trail.setDepth(18);
+        this.tweens.add({
+          targets: trail,
+          scale: 0.2,
+          alpha: 0,
+          duration: 200,
+          onComplete: () => trail.destroy()
+        });
+      },
+      repeat: Math.floor(duration / 50)
+    });
 
     this.tweens.add({
       targets: [projectile, glow],
@@ -3064,16 +3097,50 @@ export class GameScene extends Phaser.Scene {
       duration,
       ease: 'Linear',
       onComplete: () => {
-        // Efecto de impacto
-        const impact = this.add.circle(targetX, targetY, spell.radius || 20, spell.effectColor, 0.7);
+        trailInterval.destroy();
+
+        // Efecto de impacto mejorado
+        const impact = this.add.circle(targetX, targetY, spell.radius || 20, spell.effectColor, 0.8);
         impact.setDepth(20);
+        impact.setStrokeStyle(3, 0xffffff, 0.6);
+
+        // Onda de choque
+        const shockwave = this.add.circle(targetX, targetY, 5);
+        shockwave.setStrokeStyle(3, spell.effectColor);
+        shockwave.setFillStyle(0x000000, 0);
+        shockwave.setDepth(19);
+
+        this.tweens.add({
+          targets: shockwave,
+          scale: 3,
+          alpha: 0,
+          duration: 400,
+          onComplete: () => shockwave.destroy()
+        });
+
+        // Partículas de impacto
+        for (let i = 0; i < 8; i++) {
+          const angle = (i / 8) * Math.PI * 2;
+          const particle = this.add.circle(targetX, targetY, 4, spell.effectColor);
+          particle.setDepth(20);
+
+          this.tweens.add({
+            targets: particle,
+            x: targetX + Math.cos(angle) * 40,
+            y: targetY + Math.sin(angle) * 40,
+            alpha: 0,
+            scale: 0.3,
+            duration: 300,
+            onComplete: () => particle.destroy()
+          });
+        }
 
         this.tweens.add({
           targets: impact,
-          scaleX: 2,
-          scaleY: 2,
+          scaleX: 2.5,
+          scaleY: 2.5,
           alpha: 0,
-          duration: 300,
+          duration: 400,
           onComplete: () => impact.destroy()
         });
 
