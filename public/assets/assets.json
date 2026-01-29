@@ -1,4 +1,19 @@
 {
+  "interface": {
+    "mainWindow": "assets/interface/es_ventanaprincipal.png",
+    "mainWindowHechizos": "assets/interface/es_ventanaprincipal-hechizos.png",
+    "mainWindowStats": "assets/interface/es_ventanaprincipal_stats.png",
+    "barraVida": "assets/interface/es_barradevida.png",
+    "barraMana": "assets/interface/es_barrademana.png",
+    "barraEnergia": "assets/interface/es_barradeenergia.png",
+    "barraHambre": "assets/interface/es_barradehambre.png",
+    "barraSed": "assets/interface/es_barradesed.png",
+    "barraExp": "assets/interface/es_barraexperiencia.png",
+    "botonStats": "assets/interface/boton-stats-default.png",
+    "botonStatsOver": "assets/interface/boton-stats-over.png",
+    "botonMenu": "assets/interface/boton-menu-default.png",
+    "botonMenuOver": "assets/interface/boton-menu-over.png"
+  },
   "spritesheets": {
     "bodies": {
       "path": "assets/graficos/1005.png",

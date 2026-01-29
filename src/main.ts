@@ -52,4 +52,29 @@ if (import.meta.env.DEV) {
   window.socketManager = socketManager;
 }
 
-new Phaser.Game(config);
+// Dev mode: skip to game scene with ?dev=true
+const urlParams = new URLSearchParams(window.location.search);
+const devMode = urlParams.get('dev') === 'true';
+
+if (devMode && import.meta.env.DEV) {
+  // In dev mode, go straight to GameScene with mock data
+  console.log('🛠️ Dev mode: skipping to GameScene');
+
+  // Set mock player data in registry
+  const game = new Phaser.Game(config);
+
+  game.events.once('ready', () => {
+    const registry = game.registry;
+    registry.set('playerName', 'DevPlayer');
+    registry.set('playerClass', 'mage');
+    registry.set('playerRace', 'elf');
+
+    // Skip to GameScene after boot
+    game.scene.getScene('BootScene')?.events.once('complete', () => {
+      game.scene.start('GameScene');
+      game.scene.start('UIScene');
+    });
+  });
+} else {
+  new Phaser.Game(config);
+}

@@ -110,8 +110,34 @@ export class BootScene extends Phaser.Scene {
     // Sonido de dados (nombre especial)
     this.load.audio('sfx_cupdice', 'assets/sfx/cupdice.mp3');
 
+    // Cargar assets de interface (estilo Argentum original)
+    this.loadInterfaceAssets();
+
     // Cargar spritesheets de criaturas
     this.loadCreatureSpritesheets();
+  }
+
+  private loadInterfaceAssets(): void {
+    // Ventana principal y variantes
+    this.load.image('ui-main-window', 'assets/interface/es_ventanaprincipal.png');
+    this.load.image('ui-main-window-hechizos', 'assets/interface/es_ventanaprincipal-hechizos.png');
+    this.load.image('ui-main-window-stats', 'assets/interface/es_ventanaprincipal_stats.png');
+
+    // Barras de estado
+    this.load.image('ui-barra-vida', 'assets/interface/es_barradevida.png');
+    this.load.image('ui-barra-mana', 'assets/interface/es_barrademana.png');
+    this.load.image('ui-barra-energia', 'assets/interface/es_barradeenergia.png');
+    this.load.image('ui-barra-hambre', 'assets/interface/es_barradehambre.png');
+    this.load.image('ui-barra-sed', 'assets/interface/es_barradesed.png');
+    this.load.image('ui-barra-exp', 'assets/interface/es_barraexperiencia.png');
+
+    // Botones
+    this.load.image('ui-boton-stats', 'assets/interface/boton-stats-default.png');
+    this.load.image('ui-boton-stats-over', 'assets/interface/boton-stats-over.png');
+    this.load.image('ui-boton-menu', 'assets/interface/boton-menu-default.png');
+    this.load.image('ui-boton-menu-over', 'assets/interface/boton-menu-over.png');
+    this.load.image('ui-boton-hechizos', 'assets/interface/boton-hechizos-default.png');
+    this.load.image('ui-boton-hechizos-over', 'assets/interface/boton-hechizos-over.png');
   }
 
   private loadCreatureSpritesheets(): void {
