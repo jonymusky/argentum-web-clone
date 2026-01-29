@@ -19,6 +19,7 @@ import { socketManager } from '../network/SocketManager';
 import { PlayerData, PlayerMovedData, ItemPickedUpData, SpellCastedData, EnemyDamageData, EnemyDeathData, MeleeAttackedData, PlayerHpUpdateData, PlayerStatsUpdateData, ItemRespawnData, PvPAttackedData, CriminalStatusData, PvPDeathData } from '../network/types';
 import { AudioManager, initAudioManager, getAudioManager, MAP_MUSIC } from '../audio';
 import { gameLogger } from '../utils/Logger';
+import { SpellEffects } from '../effects/SpellEffects';
 
 type Direction = 'north' | 'south' | 'east' | 'west';
 
@@ -171,6 +172,7 @@ export class GameScene extends Phaser.Scene {
 
   // Sistema de audio
   private audioManager: AudioManager | null = null;
+  private spellEffects: SpellEffects | null = null;
 
   // Reconnection overlay
   private reconnectOverlay: Phaser.GameObjects.Container | null = null;
@@ -283,6 +285,9 @@ export class GameScene extends Phaser.Scene {
     this.audioManager.playMapMusic(this.currentMapId);
     // Iniciar sonidos ambientales del mapa
     this.audioManager.startAmbientSound(this.currentMapId);
+
+    // Inicializar sistema de efectos de hechizos
+    this.spellEffects = new SpellEffects(this);
 
     // Exponer test seam
     this.setupTestSeam();
@@ -820,63 +825,21 @@ export class GameScene extends Phaser.Scene {
 
     // Si es hechizo de curación propio, solo mostrar efecto visual
     if (spell.type === 'heal' && spell.targetType === 'self') {
-      const healEffect = this.add.circle(data.fromX, data.fromY, 30, spell.effectColor, 0.5);
-      healEffect.setDepth(20);
-      this.tweens.add({
-        targets: healEffect,
-        scaleX: 2,
-        scaleY: 2,
-        alpha: 0,
-        duration: 500,
-        onComplete: () => healEffect.destroy()
-      });
+      this.spellEffects?.createHealEffect(data.fromX, data.fromY, spell);
       return;
     }
 
     // Si es instantáneo (sin proyectil)
     if (!spell.projectileSpeed || spell.projectileSpeed === 0) {
-      const impactEffect = this.add.circle(data.targetX, data.targetY, spell.radius || 30, spell.effectColor, 0.6);
-      impactEffect.setDepth(20);
-      this.tweens.add({
-        targets: impactEffect,
-        scaleX: 1.5,
-        scaleY: 1.5,
-        alpha: 0,
-        duration: 400,
-        onComplete: () => impactEffect.destroy()
-      });
+      this.spellEffects?.createCastEffect(data.fromX, data.fromY, spell);
+      this.spellEffects?.createImpactEffect(data.targetX, data.targetY, spell);
       return;
     }
 
-    // Crear proyectil
-    const projectile = this.add.circle(data.fromX, data.fromY, 10, spell.effectColor);
-    projectile.setDepth(20);
-    const glow = this.add.circle(data.fromX, data.fromY, 15, spell.effectColor, 0.4);
-    glow.setDepth(19);
-
-    const distance = Phaser.Math.Distance.Between(data.fromX, data.fromY, data.targetX, data.targetY);
-    const duration = (distance / (spell.projectileSpeed || 300)) * 1000;
-
-    this.tweens.add({
-      targets: [projectile, glow],
-      x: data.targetX,
-      y: data.targetY,
-      duration,
-      ease: 'Linear',
-      onComplete: () => {
-        const impact = this.add.circle(data.targetX, data.targetY, spell.radius || 20, spell.effectColor, 0.7);
-        impact.setDepth(20);
-        this.tweens.add({
-          targets: impact,
-          scaleX: 2,
-          scaleY: 2,
-          alpha: 0,
-          duration: 300,
-          onComplete: () => impact.destroy()
-        });
-        projectile.destroy();
-        glow.destroy();
-      }
+    // Crear proyectil según elemento
+    this.spellEffects?.createCastEffect(data.fromX, data.fromY, spell);
+    this.spellEffects?.createProjectile(data.fromX, data.fromY, data.targetX, data.targetY, spell, () => {
+      this.spellEffects?.createImpactEffect(data.targetX, data.targetY, spell);
     });
   }
 
@@ -3740,18 +3703,8 @@ export class GameScene extends Phaser.Scene {
     this.playerState.hp += healAmount;
     this.emitStats();
 
-    // Efecto visual de curación
-    const healEffect = this.add.circle(this.player.x, this.player.y, 30, spell.effectColor, 0.5);
-    healEffect.setDepth(20);
-
-    this.tweens.add({
-      targets: healEffect,
-      scaleX: 2,
-      scaleY: 2,
-      alpha: 0,
-      duration: 500,
-      onComplete: () => healEffect.destroy()
-    });
+    // Efecto visual de curación mejorado
+    this.spellEffects?.createHealEffect(this.player.x, this.player.y, spell);
 
     // Texto de curación - estilo medieval
     this.showHealText(this.player.x, this.player.y, healAmount);
@@ -3763,18 +3716,11 @@ export class GameScene extends Phaser.Scene {
   }
 
   private castInstantSpell(spell: SpellDefinition, targetX: number, targetY: number): void {
-    // Efecto visual en el punto de impacto
-    const impactEffect = this.add.circle(targetX, targetY, spell.radius || 30, spell.effectColor, 0.6);
-    impactEffect.setDepth(20);
+    // Efecto de lanzamiento según elemento
+    this.spellEffects?.createCastEffect(this.player.x, this.player.y, spell);
 
-    this.tweens.add({
-      targets: impactEffect,
-      scaleX: 1.5,
-      scaleY: 1.5,
-      alpha: 0,
-      duration: 400,
-      onComplete: () => impactEffect.destroy()
-    });
+    // Efecto visual de impacto según elemento
+    this.spellEffects?.createImpactEffect(targetX, targetY, spell);
 
     // Aplicar daño en área
     this.applySpellDamage(spell, targetX, targetY);
@@ -3789,106 +3735,16 @@ export class GameScene extends Phaser.Scene {
     const startX = this.player.x;
     const startY = this.player.y;
 
-    // Efecto de lanzamiento en el jugador
-    const castEffect = this.add.circle(startX, startY, 20, spell.effectColor, 0.6);
-    castEffect.setDepth(20);
-    this.tweens.add({
-      targets: castEffect,
-      scale: 1.5,
-      alpha: 0,
-      duration: 200,
-      onComplete: () => castEffect.destroy()
-    });
+    // Efecto de lanzamiento según elemento
+    this.spellEffects?.createCastEffect(startX, startY, spell);
 
-    const projectile = this.add.circle(startX, startY, 12, spell.effectColor);
-    projectile.setDepth(20);
-    projectile.setStrokeStyle(2, 0xffffff, 0.5);
+    // Crear proyectil según elemento con callback de impacto
+    this.spellEffects?.createProjectile(startX, startY, targetX, targetY, spell, () => {
+      // Efecto de impacto según elemento
+      this.spellEffects?.createImpactEffect(targetX, targetY, spell);
 
-    // Efecto de brillo más grande
-    const glow = this.add.circle(startX, startY, 18, spell.effectColor, 0.3);
-    glow.setDepth(19);
-
-    const distance = Phaser.Math.Distance.Between(startX, startY, targetX, targetY);
-    const duration = (distance / (spell.projectileSpeed || 300)) * 1000;
-
-    // Trail de partículas
-    const trailInterval = this.time.addEvent({
-      delay: 50,
-      callback: () => {
-        if (!projectile.active) return;
-        const trail = this.add.circle(projectile.x, projectile.y, 6, spell.effectColor, 0.6);
-        trail.setDepth(18);
-        this.tweens.add({
-          targets: trail,
-          scale: 0.2,
-          alpha: 0,
-          duration: 200,
-          onComplete: () => trail.destroy()
-        });
-      },
-      repeat: Math.floor(duration / 50)
-    });
-
-    this.tweens.add({
-      targets: [projectile, glow],
-      x: targetX,
-      y: targetY,
-      duration,
-      ease: 'Linear',
-      onComplete: () => {
-        trailInterval.destroy();
-
-        // Efecto de impacto mejorado
-        const impact = this.add.circle(targetX, targetY, spell.radius || 20, spell.effectColor, 0.8);
-        impact.setDepth(20);
-        impact.setStrokeStyle(3, 0xffffff, 0.6);
-
-        // Onda de choque
-        const shockwave = this.add.circle(targetX, targetY, 5);
-        shockwave.setStrokeStyle(3, spell.effectColor);
-        shockwave.setFillStyle(0x000000, 0);
-        shockwave.setDepth(19);
-
-        this.tweens.add({
-          targets: shockwave,
-          scale: 3,
-          alpha: 0,
-          duration: 400,
-          onComplete: () => shockwave.destroy()
-        });
-
-        // Partículas de impacto
-        for (let i = 0; i < 8; i++) {
-          const angle = (i / 8) * Math.PI * 2;
-          const particle = this.add.circle(targetX, targetY, 4, spell.effectColor);
-          particle.setDepth(20);
-
-          this.tweens.add({
-            targets: particle,
-            x: targetX + Math.cos(angle) * 40,
-            y: targetY + Math.sin(angle) * 40,
-            alpha: 0,
-            scale: 0.3,
-            duration: 300,
-            onComplete: () => particle.destroy()
-          });
-        }
-
-        this.tweens.add({
-          targets: impact,
-          scaleX: 2.5,
-          scaleY: 2.5,
-          alpha: 0,
-          duration: 400,
-          onComplete: () => impact.destroy()
-        });
-
-        // Aplicar daño
-        this.applySpellDamage(spell, targetX, targetY);
-
-        projectile.destroy();
-        glow.destroy();
-      }
+      // Aplicar daño
+      this.applySpellDamage(spell, targetX, targetY);
     });
 
     this.events.emit('chat:message', {
