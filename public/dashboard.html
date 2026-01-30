@@ -4,7 +4,24 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Argentum Online - Dashboard</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Crimson+Text:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
   <style>
+    :root {
+      --color-gold: #d4a857;
+      --color-gold-light: #f0d890;
+      --color-gold-dark: #8b6914;
+      --color-blood: #8b0000;
+      --color-blood-light: #c41e3a;
+      --color-parchment: #f4e4c1;
+      --color-parchment-dark: #d4c4a1;
+      --color-dark: #1a1510;
+      --color-dark-brown: #2d2418;
+      --color-stone: #4a4a4a;
+      --color-stone-light: #6a6a6a;
+      --font-title: 'Cinzel', serif;
+      --font-body: 'Crimson Text', serif;
+    }
+
     * {
       margin: 0;
       padding: 0;
@@ -12,10 +29,26 @@
     }
 
     body {
-      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+      font-family: var(--font-body);
+      background: var(--color-dark);
       min-height: 100vh;
-      color: #e0e0e0;
+      color: var(--color-parchment);
+    }
+
+    /* Background pattern */
+    body::before {
+      content: '';
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background:
+        radial-gradient(ellipse at center, transparent 0%, var(--color-dark) 70%),
+        url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M30 0L30 60M0 30L60 30' stroke='%23333' stroke-width='0.5' fill='none'/%3E%3C/svg%3E");
+      opacity: 0.3;
+      z-index: -1;
+      pointer-events: none;
     }
 
     .container {
@@ -26,21 +59,45 @@
 
     header {
       text-align: center;
-      padding: 30px 0;
-      border-bottom: 2px solid #ffd700;
+      padding: 40px 0 30px;
+      border-bottom: 2px solid var(--color-gold-dark);
       margin-bottom: 30px;
+      position: relative;
+    }
+
+    header::after {
+      content: '';
+      display: block;
+      width: 200px;
+      height: 2px;
+      background: linear-gradient(to right, transparent, var(--color-gold), transparent);
+      margin: 15px auto 0;
     }
 
     h1 {
-      font-size: 2.5rem;
-      color: #ffd700;
-      text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+      font-family: var(--font-title);
+      font-size: 3rem;
+      color: var(--color-gold);
+      text-shadow:
+        0 0 10px rgba(212, 168, 87, 0.5),
+        0 0 20px rgba(212, 168, 87, 0.3),
+        3px 3px 6px rgba(0,0,0,0.8);
       margin-bottom: 10px;
+      letter-spacing: 4px;
+      animation: glow 3s ease-in-out infinite alternate;
+    }
+
+    @keyframes glow {
+      from { text-shadow: 0 0 10px rgba(212, 168, 87, 0.5), 0 0 20px rgba(212, 168, 87, 0.3), 3px 3px 6px rgba(0,0,0,0.8); }
+      to { text-shadow: 0 0 20px rgba(212, 168, 87, 0.8), 0 0 40px rgba(212, 168, 87, 0.5), 3px 3px 6px rgba(0,0,0,0.8); }
     }
 
     .subtitle {
-      color: #888;
+      font-family: var(--font-title);
+      color: var(--color-parchment-dark);
       font-size: 1.1rem;
+      letter-spacing: 2px;
+      text-transform: uppercase;
     }
 
     .stats-grid {
@@ -51,29 +108,53 @@
     }
 
     .stat-card {
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 215, 0, 0.3);
-      border-radius: 10px;
-      padding: 20px;
+      background: linear-gradient(135deg, rgba(45, 36, 24, 0.8), rgba(26, 21, 16, 0.9));
+      border: 1px solid var(--color-gold-dark);
+      border-radius: 8px;
+      padding: 25px 20px;
       text-align: center;
-      transition: transform 0.2s, box-shadow 0.2s;
+      transition: all 0.3s ease;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .stat-card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: linear-gradient(to right, transparent, var(--color-gold), transparent);
+      opacity: 0;
+      transition: opacity 0.3s;
     }
 
     .stat-card:hover {
       transform: translateY(-5px);
-      box-shadow: 0 10px 20px rgba(255, 215, 0, 0.2);
+      border-color: var(--color-gold);
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    }
+
+    .stat-card:hover::before {
+      opacity: 1;
     }
 
     .stat-value {
+      font-family: var(--font-title);
       font-size: 2.5rem;
-      font-weight: bold;
-      color: #ffd700;
+      font-weight: 700;
+      color: var(--color-gold);
+      text-shadow: 0 0 10px rgba(212, 168, 87, 0.3);
     }
 
     .stat-label {
-      color: #888;
-      font-size: 0.9rem;
-      margin-top: 5px;
+      font-family: var(--font-title);
+      color: var(--color-parchment-dark);
+      font-size: 0.85rem;
+      margin-top: 8px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
     }
 
     .section {
@@ -81,11 +162,23 @@
     }
 
     .section-title {
-      font-size: 1.5rem;
-      color: #ffd700;
+      font-family: var(--font-title);
+      font-size: 1.8rem;
+      color: var(--color-gold);
       margin-bottom: 20px;
       padding-bottom: 10px;
-      border-bottom: 1px solid rgba(255, 215, 0, 0.3);
+      border-bottom: 1px solid var(--color-gold-dark);
+      position: relative;
+    }
+
+    .section-title::after {
+      content: '';
+      position: absolute;
+      bottom: -1px;
+      left: 0;
+      width: 100px;
+      height: 2px;
+      background: var(--color-gold);
     }
 
     .tabs {
@@ -95,99 +188,120 @@
     }
 
     .tab {
-      padding: 10px 20px;
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 215, 0, 0.3);
+      font-family: var(--font-title);
+      padding: 12px 24px;
+      background: rgba(45, 36, 24, 0.6);
+      border: 1px solid var(--color-stone);
       border-radius: 5px;
       cursor: pointer;
-      transition: all 0.2s;
-      color: #e0e0e0;
+      transition: all 0.3s ease;
+      color: var(--color-parchment);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      font-size: 0.85rem;
     }
 
-    .tab:hover, .tab.active {
-      background: rgba(255, 215, 0, 0.2);
-      border-color: #ffd700;
+    .tab:hover {
+      border-color: var(--color-gold);
+      background: rgba(45, 36, 24, 0.9);
+    }
+
+    .tab.active {
+      background: linear-gradient(135deg, var(--color-gold-dark), var(--color-gold));
+      border-color: var(--color-gold);
+      color: var(--color-dark);
+      font-weight: 600;
     }
 
     table {
       width: 100%;
       border-collapse: collapse;
-      background: rgba(255, 255, 255, 0.02);
-      border-radius: 10px;
+      background: linear-gradient(135deg, rgba(45, 36, 24, 0.6), rgba(26, 21, 16, 0.8));
+      border-radius: 8px;
       overflow: hidden;
+      border: 1px solid var(--color-gold-dark);
     }
 
     th, td {
       padding: 15px;
       text-align: left;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      border-bottom: 1px solid rgba(212, 168, 87, 0.2);
     }
 
     th {
-      background: rgba(255, 215, 0, 0.1);
-      color: #ffd700;
+      font-family: var(--font-title);
+      background: rgba(139, 105, 20, 0.3);
+      color: var(--color-gold);
       font-weight: 600;
       cursor: pointer;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      font-size: 0.85rem;
     }
 
     th:hover {
-      background: rgba(255, 215, 0, 0.2);
+      background: rgba(139, 105, 20, 0.5);
     }
 
     tr:hover {
-      background: rgba(255, 255, 255, 0.05);
+      background: rgba(212, 168, 87, 0.1);
     }
 
     .rank {
       width: 50px;
       text-align: center;
+      font-family: var(--font-title);
     }
 
-    .rank-1 { color: #ffd700; font-weight: bold; }
+    .rank-1 { color: var(--color-gold); font-weight: bold; text-shadow: 0 0 10px rgba(212, 168, 87, 0.5); }
     .rank-2 { color: #c0c0c0; font-weight: bold; }
     .rank-3 { color: #cd7f32; font-weight: bold; }
 
     .class-badge {
       display: inline-block;
-      padding: 3px 8px;
+      padding: 4px 10px;
       border-radius: 3px;
-      font-size: 0.8rem;
-      font-weight: 500;
+      font-size: 0.75rem;
+      font-weight: 600;
+      font-family: var(--font-title);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
     }
 
-    .class-warrior { background: #8b0000; }
-    .class-mage { background: #4b0082; }
-    .class-paladin { background: #ffd700; color: #000; }
-    .class-cleric { background: #ffffff; color: #000; }
-    .class-assassin { background: #2f4f4f; }
-    .class-bard { background: #ff69b4; color: #000; }
-    .class-druid { background: #228b22; }
-    .class-archer { background: #8b4513; }
+    .class-warrior { background: linear-gradient(135deg, #8b0000, #5c0000); border: 1px solid #a00; }
+    .class-mage { background: linear-gradient(135deg, #4b0082, #2d004d); border: 1px solid #6b0099; }
+    .class-paladin { background: linear-gradient(135deg, var(--color-gold), var(--color-gold-dark)); color: var(--color-dark); border: 1px solid var(--color-gold); }
+    .class-cleric { background: linear-gradient(135deg, #ffffff, #cccccc); color: var(--color-dark); border: 1px solid #fff; }
+    .class-assassin { background: linear-gradient(135deg, #2f4f4f, #1a2f2f); border: 1px solid #3f5f5f; }
+    .class-bard { background: linear-gradient(135deg, #ff69b4, #c0509a); color: var(--color-dark); border: 1px solid #ff69b4; }
+    .class-druid { background: linear-gradient(135deg, #228b22, #145214); border: 1px solid #2a9b2a; }
+    .class-archer { background: linear-gradient(135deg, #8b4513, #5c2d0d); border: 1px solid #9b5523; }
 
     .online-indicator {
       display: inline-block;
       width: 8px;
       height: 8px;
       border-radius: 50%;
-      margin-right: 5px;
+      margin-right: 8px;
     }
 
-    .online { background: #00ff00; box-shadow: 0 0 5px #00ff00; }
-    .offline { background: #555; }
+    .online { background: #00ff00; box-shadow: 0 0 8px #00ff00; }
+    .offline { background: var(--color-stone); }
 
     .criminal {
-      color: #ff4444;
+      color: var(--color-blood-light);
     }
 
     .loading {
       text-align: center;
       padding: 50px;
-      color: #888;
+      color: var(--color-parchment-dark);
+      font-style: italic;
     }
 
     .spinner {
-      border: 3px solid rgba(255, 215, 0, 0.1);
-      border-top: 3px solid #ffd700;
+      border: 3px solid rgba(212, 168, 87, 0.2);
+      border-top: 3px solid var(--color-gold);
       border-radius: 50%;
       width: 40px;
       height: 40px;
@@ -201,103 +315,202 @@
     }
 
     .error {
-      background: rgba(255, 0, 0, 0.1);
-      border: 1px solid #ff4444;
+      background: rgba(139, 0, 0, 0.2);
+      border: 1px solid var(--color-blood);
       padding: 20px;
-      border-radius: 10px;
+      border-radius: 8px;
       text-align: center;
-      color: #ff4444;
+      color: var(--color-blood-light);
     }
 
     .refresh-btn {
-      background: rgba(255, 215, 0, 0.2);
-      border: 1px solid #ffd700;
-      color: #ffd700;
-      padding: 10px 20px;
+      font-family: var(--font-title);
+      background: transparent;
+      border: 2px solid var(--color-gold-dark);
+      color: var(--color-gold);
+      padding: 10px 24px;
       border-radius: 5px;
       cursor: pointer;
-      font-size: 1rem;
-      transition: all 0.2s;
+      font-size: 0.9rem;
+      transition: all 0.3s;
+      text-transform: uppercase;
+      letter-spacing: 1px;
     }
 
     .refresh-btn:hover {
-      background: rgba(255, 215, 0, 0.3);
+      background: rgba(212, 168, 87, 0.2);
+      border-color: var(--color-gold);
+      box-shadow: 0 0 15px rgba(212, 168, 87, 0.3);
     }
 
     .last-update {
-      color: #666;
+      color: var(--color-stone-light);
       font-size: 0.9rem;
       margin-left: 20px;
+      font-style: italic;
     }
 
     footer {
       text-align: center;
       padding: 30px;
-      color: #555;
-      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      color: var(--color-stone-light);
+      border-top: 2px solid var(--color-gold-dark);
       margin-top: 50px;
+      background: var(--color-dark-brown);
+    }
+
+    footer p {
+      font-family: var(--font-title);
+      letter-spacing: 1px;
+    }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar {
+      width: 10px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: var(--color-dark);
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: var(--color-gold-dark);
+      border-radius: 5px;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+      background: var(--color-gold);
+    }
+
+    /* Navigation */
+    .nav-header {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      padding: 1rem 2rem;
+      background: linear-gradient(to bottom, rgba(26, 21, 16, 0.98), rgba(26, 21, 16, 0.9));
+      border-bottom: 2px solid var(--color-gold-dark);
+      z-index: 1000;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .nav-logo {
+      font-family: var(--font-title);
+      font-size: 1.5rem;
+      color: var(--color-gold);
+      text-decoration: none;
+      text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
+    }
+
+    .nav-links {
+      display: flex;
+      gap: 2rem;
+    }
+
+    .nav-links a {
+      font-family: var(--font-title);
+      color: var(--color-parchment);
+      text-decoration: none;
+      font-size: 0.9rem;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      transition: color 0.3s;
+      padding: 0.5rem 0;
+      border-bottom: 2px solid transparent;
+    }
+
+    .nav-links a:hover {
+      color: var(--color-gold);
+    }
+
+    .nav-links a.active {
+      color: var(--color-gold);
+      border-bottom-color: var(--color-gold);
+    }
+
+    .container {
+      padding-top: 80px;
     }
 
     @media (max-width: 768px) {
-      h1 { font-size: 1.8rem; }
+      h1 { font-size: 2rem; letter-spacing: 2px; }
       .stats-grid { grid-template-columns: 1fr 1fr; }
       th, td { padding: 10px 5px; font-size: 0.85rem; }
       .tabs { flex-wrap: wrap; }
+      .tab { padding: 8px 16px; font-size: 0.75rem; }
+      .stat-value { font-size: 2rem; }
+      .nav-header { padding: 0.75rem 1rem; }
+      .nav-logo { font-size: 1.2rem; }
+      .nav-links { gap: 1rem; }
+      .nav-links a { font-size: 0.8rem; }
+      .container { padding-top: 70px; }
     }
   </style>
 </head>
 <body>
+  <!-- Navigation -->
+  <nav class="nav-header">
+    <a href="/" class="nav-logo">Argentum Online</a>
+    <div class="nav-links">
+      <a href="/">Inicio</a>
+      <a href="/dashboard.html" class="active">Crónicas</a>
+    </div>
+  </nav>
+
   <div class="container">
     <header>
       <h1>Argentum Online</h1>
-      <p class="subtitle">Dashboard del Servidor</p>
+      <p class="subtitle">Crónicas del Reino</p>
     </header>
 
     <div class="stats-grid">
       <div class="stat-card">
         <div class="stat-value" id="online-count">-</div>
-        <div class="stat-label">Jugadores Online</div>
+        <div class="stat-label">Aventureros Activos</div>
       </div>
       <div class="stat-card">
         <div class="stat-value" id="total-count">-</div>
-        <div class="stat-label">Total Personajes</div>
+        <div class="stat-label">Almas Registradas</div>
       </div>
       <div class="stat-card">
         <div class="stat-value" id="total-kills">-</div>
-        <div class="stat-label">Muertes PvP</div>
+        <div class="stat-label">Caídos en Batalla</div>
       </div>
       <div class="stat-card">
         <div class="stat-value" id="top-level">-</div>
-        <div class="stat-label">Nivel Máximo</div>
+        <div class="stat-label">Rango Supremo</div>
       </div>
     </div>
 
     <div class="section">
       <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
-        <h2 class="section-title" style="border: none; margin: 0; padding: 0;">Clasificación</h2>
+        <h2 class="section-title" style="border: none; margin: 0; padding: 0;">Salón de la Fama</h2>
         <div>
-          <button class="refresh-btn" onclick="loadData()">Actualizar</button>
+          <button class="refresh-btn" onclick="loadData()">Consultar Oráculos</button>
           <span class="last-update" id="last-update"></span>
         </div>
       </div>
 
       <div class="tabs">
-        <button class="tab active" onclick="switchTab('level')">Por Nivel</button>
-        <button class="tab" onclick="switchTab('kills')">Por Kills</button>
-        <button class="tab" onclick="switchTab('kd')">Por K/D</button>
-        <button class="tab" onclick="switchTab('online')">Online Ahora</button>
+        <button class="tab active" onclick="switchTab('level')">Por Rango</button>
+        <button class="tab" onclick="switchTab('kills')">Por Victorias</button>
+        <button class="tab" onclick="switchTab('kd')">Por Honor</button>
+        <button class="tab" onclick="switchTab('online')">En el Reino</button>
       </div>
 
       <div id="leaderboard-container">
         <div class="loading">
           <div class="spinner"></div>
-          <p>Cargando datos...</p>
+          <p>Consultando los antiguos pergaminos...</p>
         </div>
       </div>
     </div>
 
     <footer>
-      <p>Argentum Online Web Clone - Dashboard</p>
+      <p>Argentum Online - Crónicas del Reino</p>
     </footer>
   </div>
 
@@ -342,7 +555,7 @@
         document.getElementById('top-level').textContent = topLevel;
 
         // Update last update time
-        document.getElementById('last-update').textContent = `Última actualización: ${new Date().toLocaleTimeString()}`;
+        document.getElementById('last-update').textContent = `Última profecía: ${new Date().toLocaleTimeString()}`;
 
         // Render current tab
         renderTable();
@@ -350,9 +563,9 @@
         console.error('Error loading data:', error);
         document.getElementById('leaderboard-container').innerHTML = `
           <div class="error">
-            <p>Error al cargar datos del servidor</p>
-            <p style="font-size: 0.9rem; margin-top: 10px;">${error.message}</p>
-            <button class="refresh-btn" style="margin-top: 15px;" onclick="loadData()">Reintentar</button>
+            <p>Los oráculos no responden...</p>
+            <p style="font-size: 0.9rem; margin-top: 10px; font-style: italic;">${error.message}</p>
+            <button class="refresh-btn" style="margin-top: 15px;" onclick="loadData()">Invocar Nuevamente</button>
           </div>
         `;
       }
@@ -373,7 +586,7 @@
 
       if (currentTab === 'online') {
         data = onlineData;
-        columns = ['#', 'Nombre', 'Nivel', 'Clase', 'Mapa', 'Kills', 'Deaths'];
+        columns = ['#', 'Héroe', 'Rango', 'Oficio', 'Territorio', 'Victorias', 'Derrotas'];
       } else {
         data = [...leaderboardData];
 
@@ -393,13 +606,13 @@
             data.sort((a, b) => b.level - a.level || b.experience - a.experience);
         }
 
-        columns = ['#', 'Nombre', 'Nivel', 'Clase', 'Raza', 'Kills', 'Deaths', 'K/D', 'Oro'];
+        columns = ['#', 'Héroe', 'Rango', 'Oficio', 'Linaje', 'Victorias', 'Derrotas', 'Honor', 'Monedas'];
       }
 
       if (data.length === 0) {
         document.getElementById('leaderboard-container').innerHTML = `
           <div class="loading">
-            <p>${currentTab === 'online' ? 'No hay jugadores online' : 'No hay datos disponibles'}</p>
+            <p>${currentTab === 'online' ? 'Ningún aventurero recorre estas tierras...' : 'Los pergaminos están vacíos...'}</p>
           </div>
         `;
         return;
@@ -454,23 +667,23 @@
     // Helper functions
     function translateClass(cls) {
       const classes = {
-        warrior: 'Guerrero',
-        mage: 'Mago',
+        warrior: 'Caballero',
+        mage: 'Hechicero',
         paladin: 'Paladín',
-        cleric: 'Clérigo',
-        assassin: 'Asesino',
-        bard: 'Bardo',
+        cleric: 'Sacerdote',
+        assassin: 'Sombra',
+        bard: 'Trovador',
         druid: 'Druida',
-        archer: 'Arquero'
+        archer: 'Cazador'
       };
-      return classes[cls?.toLowerCase()] || cls || 'Guerrero';
+      return classes[cls?.toLowerCase()] || cls || 'Caballero';
     }
 
     function translateRace(race) {
       const races = {
         human: 'Humano',
         elf: 'Elfo',
-        dark_elf: 'Elfo Oscuro',
+        dark_elf: 'Elfo de las Sombras',
         dwarf: 'Enano',
         gnome: 'Gnomo'
       };
