@@ -55,7 +55,12 @@ export class OptionsPanel {
       0x000000, 0.5
     );
     overlay.setInteractive();
-    overlay.on('pointerdown', () => this.hide());
+    // Solo cerrar si no estamos arrastrando un slider
+    overlay.on('pointerdown', () => {
+      if (this.draggingSlider === null) {
+        this.hide();
+      }
+    });
     this.container.add(overlay);
 
     // Panel background - estilo medieval
@@ -336,26 +341,54 @@ export class OptionsPanel {
   }
 
   private loadSavedSettings(): void {
-    const audioManager = getAudioManager();
-    if (audioManager) {
-      this.musicValue = audioManager.getMusicVolume();
-      this.sfxValue = audioManager.getSFXVolume();
-      this.musicMuted = audioManager.isMusicMuted();
-      this.sfxMuted = audioManager.isSFXMuted();
+    // Cargar desde localStorage primero (tiene prioridad sobre AudioManager)
+    const savedMusicVolume = localStorage.getItem('argentum_music_volume');
+    const savedSfxVolume = localStorage.getItem('argentum_sfx_volume');
+    const savedMusicMuted = localStorage.getItem('argentum_music_muted');
+    const savedSfxMuted = localStorage.getItem('argentum_sfx_muted');
+
+    if (savedMusicVolume !== null) {
+      this.musicValue = parseFloat(savedMusicVolume);
+    } else {
+      const audioManager = getAudioManager();
+      this.musicValue = audioManager?.getMusicVolume() ?? 0.5;
     }
+
+    if (savedSfxVolume !== null) {
+      this.sfxValue = parseFloat(savedSfxVolume);
+    } else {
+      const audioManager = getAudioManager();
+      this.sfxValue = audioManager?.getSFXVolume() ?? 0.7;
+    }
+
+    this.musicMuted = savedMusicMuted === 'true';
+    this.sfxMuted = savedSfxMuted === 'true';
 
     // Update UI
     this.setSliderValue(this.musicSlider, this.musicValue);
     this.setSliderValue(this.sfxSlider, this.sfxValue);
     this.updateMuteButton(this.musicMuteBtn, this.musicMuted);
     this.updateMuteButton(this.sfxMuteBtn, this.sfxMuted);
+
+    // Aplicar configuración al audio manager
+    this.applySettings();
   }
 
   private applySettings(): void {
     const audioManager = getAudioManager();
     if (audioManager) {
-      audioManager.setMusicVolume(this.musicMuted ? 0 : this.musicValue);
-      audioManager.setSFXVolume(this.sfxMuted ? 0 : this.sfxValue);
+      // Asegurarse de que el mute global del AudioManager esté desactivado
+      // ya que manejamos el mute por separado con volumen = 0
+      if (audioManager.isMusicMuted()) {
+        audioManager.setMuted(false);
+      }
+
+      // Aplicar volumen (0 si está muteado)
+      const effectiveMusicVolume = this.musicMuted ? 0 : this.musicValue;
+      const effectiveSfxVolume = this.sfxMuted ? 0 : this.sfxValue;
+
+      audioManager.setMusicVolume(effectiveMusicVolume);
+      audioManager.setSFXVolume(effectiveSfxVolume);
     }
 
     // Save to localStorage
