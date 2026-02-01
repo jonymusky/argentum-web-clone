@@ -830,6 +830,8 @@ export class GameServer {
     if (data.itemType === 'gold' && data.goldValue) {
       player.gold += data.goldValue;
       gameLogger.info(`${player.name} recogió ${data.goldValue} oro (total: ${player.gold})`);
+      // Guardar inmediatamente el oro para evitar pérdidas
+      this.savePlayerImmediately(player, 'gold_pickup');
     } else if (data.itemId && data.quantity) {
       // Add to inventory
       const existingSlot = player.inventory.findIndex(item => item.itemId === data.itemId);
