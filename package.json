@@ -26,20 +26,20 @@
     "prepare": "husky"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.91.1",
-    "@vercel/analytics": "^1.6.1",
+    "@supabase/supabase-js": "^2.99.3",
+    "@vercel/analytics": "^2.0.1",
     "phaser": "^3.90.0",
-    "socket.io-client": "^4.7.2"
+    "socket.io-client": "^4.8.3"
   },
   "devDependencies": {
-    "@playwright/test": "^1.58.0",
-    "@vercel/node": "^5.5.28",
+    "@playwright/test": "^1.58.2",
+    "@vercel/node": "^5.6.18",
     "concurrently": "^9.2.1",
     "husky": "^9.1.7",
     "sharp": "^0.34.5",
     "typescript": "^5.9.3",
-    "vite": "^7.3.1",
-    "vitest": "^4.0.18"
+    "vite": "^8.0.1",
+    "vitest": "^4.1.0"
   },
   "keywords": [
     "argentum-online",
